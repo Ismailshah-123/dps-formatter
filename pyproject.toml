@@ -1,0 +1,60 @@
+[project]
+name = "exam-formatter-ai"
+version = "0.1.0"
+description = "Enterprise multi-tenant AI-assisted DOCX exam-paper formatting platform"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1.0",
+  "uvicorn[standard]>=0.30,<1.0",
+  "python-docx>=1.1,<2.0",
+  "lxml>=5.2",
+  "pydantic>=2.7,<3.0",
+  "pydantic-settings>=2.4,<3.0",
+  "sqlalchemy>=2.0,<3.0",
+  "alembic>=1.13,<2.0",
+  "psycopg[binary]>=3.2,<4.0",
+  "argon2-cffi>=23.1,<26.0",
+  "python-multipart>=0.0.9",
+  "defusedxml>=0.7.1",
+  "cryptography>=42.0",
+  "redis>=5.0,<7.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# Application monorepo, not a distributable library: install dependencies only (QA-003).
+# Import paths are set explicitly (pytest pythonpath, Docker PYTHONPATH).
+[tool.setuptools]
+packages = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "httpx>=0.27", "ruff>=0.6", "mypy>=1.11"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["packages/docx_engine/src", "apps/api", "apps", "."]
+addopts = "-ra"
+markers = [
+  "slow: needs LibreOffice or other heavy tooling",
+  "pg: needs a PostgreSQL server (TEST_DATABASE_URL / TEST_ADMIN_DATABASE_URL)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["docs", "frontend", "apps/api/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "S"]
+ignore = ["S101", "RUF012", "SIM108", "E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency markers are evaluated once by design.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.Form"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "SIM117", "C408", "E501", "RUF059", "B017"]
+"scripts/*" = ["S"]
+"packages/docx_engine/src/docx_engine/__main__.py" = ["S"]

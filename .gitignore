@@ -1,0 +1,28 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+.next/
+dist/
+*.egg-info/
+/storage/
+/tmp/
+*.docx
+!tests/fixtures_synthetic/**/*.docx
+
+/private-storage/
+# User-supplied confidential sample papers; included only in a private handover archive.
+/reference_papers/user_supplied_samples/*
+!/reference_papers/user_supplied_samples/README.md
+
+# User-supplied phone photos of exam layouts; private local reference only.
+/reference_papers/phone_photos/*
+!/reference_papers/phone_photos/README.md
+backups/
+certs/

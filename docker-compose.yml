@@ -1,0 +1,130 @@
+# Exam Centre Formatter — single-host deployment for a school (5-10 staff).
+# Services: postgres (RLS, two roles), redis (job queue), clamav (malware scan),
+# migrate (one-shot Alembic as owner role), api (FastAPI as least-privilege role),
+# worker-docx (network-isolated document worker), web (nginx: React app + /api proxy).
+# Only the web port is published. Put HTTPS in front of it for anything beyond localhost
+# (docs/DEPLOYMENT.md). Secrets come from .env (copy .env.example; never commit .env).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init-roles.sh:/docker-entrypoint-initdb.d/00-init-roles.sh:ro
+    networks: [app, sandbox]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    networks: [app, sandbox]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:stable
+    networks: [app]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    env_file: .env
+    command: ["alembic", "upgrade", "head"]
+    working_dir: /srv/apps/api
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [app]
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    env_file: .env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    networks: [app, sandbox]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    environment:
+      EXAM_LOCAL_STORAGE_PATH: /srv/private-storage
+      EXAM_TRUST_PROXY_HEADERS: "true"
+      # Optional e-mail (invitations, notifications). Empty host = e-mail off.
+      EXAM_SMTP_HOST: ${EXAM_SMTP_HOST:-}
+      EXAM_SMTP_PORT: ${EXAM_SMTP_PORT:-587}
+      EXAM_SMTP_USERNAME: ${EXAM_SMTP_USERNAME:-}
+      EXAM_SMTP_PASSWORD: ${EXAM_SMTP_PASSWORD:-}
+      EXAM_SMTP_FROM: ${EXAM_SMTP_FROM:-}
+      EXAM_SMTP_SECURITY: ${EXAM_SMTP_SECURITY:-starttls}
+    volumes:
+      - privatepapers:/srv/private-storage
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  worker-docx:
+    build: { context: ., dockerfile: apps/worker_docx/Dockerfile }
+    env_file: .env
+    environment:
+      EXAM_LOCAL_STORAGE_PATH: /srv/private-storage
+    volumes:
+      - privatepapers:/srv/private-storage
+    networks: [sandbox]          # internal network: no internet access
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/work:size=256m,mode=1777", "/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 768m
+    cpus: 1.0
+
+  web:
+    build: { context: frontend }
+    ports: ["${WEB_PORT:-3000}:8080"]
+    networks: [app]
+    depends_on:
+      api: { condition: service_healthy }
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+networks:
+  app: {}
+  sandbox:
+    internal: true
+
+volumes:
+  pgdata: {}
+  redisdata: {}
+  privatepapers: {}

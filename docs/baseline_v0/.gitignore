@@ -1,0 +1,22 @@
+# Secrets and local environments
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+dist/
+build/
+coverage/
+htmlcov/
+*.log
+# Never commit real exam papers or generated job files
+uploads/
+private_storage/
+exam_papers/
+*.docx
+*.docm
+*.pdf

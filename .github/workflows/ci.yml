@@ -1,0 +1,49 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      EXAM_TEST_OWNER_URL: postgresql+psycopg://exam_owner:owner_pw@localhost:5433/exam_test
+      EXAM_TEST_APP_URL: postgresql+psycopg://exam_app:app_pw@localhost:5433/exam_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]" pip-audit alembic
+      - name: Provision roles/database
+        run: |
+          PGPASSWORD=postgres psql -h localhost -p 5433 -U postgres -c "CREATE ROLE exam_owner LOGIN PASSWORD 'owner_pw' CREATEDB;" \
+            -c "CREATE ROLE exam_app LOGIN PASSWORD 'app_pw' NOSUPERUSER NOBYPASSRLS;" \
+            -c "CREATE DATABASE exam_test OWNER exam_owner;"
+      - run: ruff check .
+      - run: mypy packages/docx_engine/src --ignore-missing-imports
+      - run: pytest tests -q
+      - run: pip-audit || true   # report-only until the allow-list is agreed
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm install --no-audit --no-fund
+      - run: npm run audit:source
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

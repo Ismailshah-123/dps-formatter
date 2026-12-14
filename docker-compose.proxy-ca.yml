@@ -1,0 +1,15 @@
+# Optional overlay for build hosts behind a TLS-intercepting proxy:
+#   EXTRA_CA_FILE=/path/to/ca-bundle.crt docker compose -f docker-compose.yml -f docker-compose.proxy-ca.yml build
+# The CA is mounted only during `pip install` / `npm ci` and never stored in an image layer.
+services:
+  migrate:
+    build: { secrets: [extra_ca] }
+  api:
+    build: { secrets: [extra_ca] }
+  worker-docx:
+    build: { secrets: [extra_ca] }
+  web:
+    build: { secrets: [extra_ca] }
+secrets:
+  extra_ca:
+    file: ${EXTRA_CA_FILE:?set EXTRA_CA_FILE}

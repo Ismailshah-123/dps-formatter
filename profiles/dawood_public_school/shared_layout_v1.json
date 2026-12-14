@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "name": "DPS shared layout (both rule books agree)",
+  "version": 1,
+  "rules": [
+    {
+      "id": "FONT.CALIBRI-12.BODY",
+      "description": "Body and table text: Calibri, 12 pt",
+      "status": "confirmed",
+      "enabled": true,
+      "mandatory": true,
+      "scope": {
+        "parts": [
+          "body",
+          "tables"
+        ]
+      },
+      "run_properties": {
+        "font": "Calibri",
+        "size_pt": 12
+      }
+    }
+  ],
+  "layout": {
+    "page": {
+      "status": "confirmed",
+      "enabled": true,
+      "source": "Owner rule books 2026-12-11: Legal portrait, side margins 1134 (both agree)",
+      "width": 12240,
+      "height": 20160,
+      "left": 1134,
+      "right": 1134
+    },
+    "header": {
+      "status": "confirmed",
+      "enabled": true,
+      "source": "Owner rule books 2026-12-11: one centred line, Page N of M, start 2, M = last page",
+      "template": "{title} Page {PAGE} of {TOTAL}",
+      "font": "Calibri",
+      "size_pt": 12,
+      "bold": false,
+      "page_start": 2,
+      "space_after": 0,
+      "remove_footers": true,
+      "max_chars": 90
+    },
+    "cleanup": {
+      "status": "confirmed",
+      "enabled": true,
+      "source": "Owner rule books 2026-12-11: no highlights, no coloured text; lineRule pitfall",
+      "remove_highlight": true,
+      "remove_run_shading": true,
+      "black_text": true,
+      "line_rule_auto": true
+    },
+    "math": {
+      "status": "confirmed",
+      "enabled": true,
+      "source": "Owner 2026-12-11: size 12 everywhere incl. equations; math font kept so equations draw correctly",
+      "size_pt": 12
+    },
+    "marks": {
+      "status": "confirmed",
+      "enabled": true,
+      "source": "Both owner rule books: marks in [ ] at a right tab at the text width"
+    },
+    "keep": {
+      "status": "confirmed",
+      "enabled": true,
+      "source": "Both owner rule books: a question line is never alone at the bottom of a page (keep-with-next)"
+    }
+  }
+}

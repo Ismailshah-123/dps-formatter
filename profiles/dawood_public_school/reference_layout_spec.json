@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "profile_id": "DAWOOD.PUBLIC_SCHOOL.REFERENCE_LAYOUTS",
+  "status": "evidence_only_pending_school_approval",
+  "scope": "Reference observations only. This file is not an active formatting profile.",
+  "safety": {
+    "ai_enabled_by_default": false,
+    "ai_may_modify_document_content": false,
+    "formatter_may_change_only_approved_formatting_properties": true,
+    "preserve_text_order_and_content": true,
+    "preserve_tables_equations_images_and_relationships": true,
+    "ambiguous_or_unsupported_content": "skip_and_report",
+    "private_reference_files_in_tests_or_provider_prompts": false
+  },
+  "confirmed_rules": [
+    {
+      "rule_id": "BASE.FONT.BODY_TABLE",
+      "property": "font_name_and_size",
+      "value": {
+        "font": "Calibri",
+        "size_pt": 12
+      },
+      "scope": [
+        "body_text",
+        "table_text"
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "reference_profiles": [
+    {
+      "profile_id": "DAWOOD.CHEM.XI.MCQ",
+      "document_type": "multiple_choice_question_paper",
+      "observations": [
+        "Question numbers appear in a stable left-side position.",
+        "Question stems share a consistent text start position.",
+        "Option labels A-D are visually separated from option text.",
+        "Option text aligns after its label; options may be vertical or horizontal depending on source layout.",
+        "Tables, chemical equations, structural formulas, and diagrams must be preserved."
+      ],
+      "status": "observed_not_approved",
+      "active_rules": []
+    },
+    {
+      "profile_id": "DAWOOD.CHEM.XI.STRUCTURED",
+      "document_type": "structured_question_paper",
+      "observations": [
+        "Main questions, lettered subquestions, and roman-numeral subparts form a visual hierarchy.",
+        "Marks labels are positioned toward a common right-side alignment.",
+        "Answer-writing space and dotted answer lines are present in some sections.",
+        "Tables, chemical equations, and scientific notation must be preserved.",
+        "Question-number or page-header inconsistencies must be reported for human review, never silently corrected."
+      ],
+      "status": "observed_not_approved",
+      "active_rules": []
+    },
+    {
+      "profile_id": "DAWOOD.URDU.PENDING",
+      "document_type": "urdu_or_rtl_paper",
+      "observations": [],
+      "status": "pending_reference_and_school_approval",
+      "active_rules": [],
+      "required_evidence": "An approved Urdu reference paper is required before defining RTL font, alignment, language, and complex-script properties."
+    }
+  ]
+}
