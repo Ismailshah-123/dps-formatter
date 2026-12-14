@@ -174,7 +174,10 @@ export type ProfileLayout = {
   math?: (Gated & { size_pt: number }) | null;
   marks?: Gated | null;
   keep?: Gated | null;
-  cleanup?: (Gated & { remove_highlight: boolean; remove_run_shading: boolean; black_text: boolean; line_rule_auto: boolean }) | null;
+  cleanup?: (Gated & { remove_highlight: boolean; remove_run_shading: boolean; black_text: boolean; line_rule_auto: boolean; complex_script?: boolean }) | null;
+  answer_lines?: (Gated & { lines_by_marks: Record<string, number>; extra_lines_per_mark: number; max_lines: number; leader: string; line_pitch: number }) | null;
+  mcq?: Gated | null;
+  fit?: Gated | null;
 };
 export type ProfileVersion = {
   id: string; version: number; status: string; content_hash: string; rules: ProfileRule[];

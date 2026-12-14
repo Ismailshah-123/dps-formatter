@@ -2,6 +2,7 @@
  * Dashboard: real counts from GET /api/v1/jobs/summary (last 30 days, scoped to what the
  * signed-in user may see), a 14-day upload trend, status breakdown, recent papers and, for
  * releasers, the release queue. No figure is shown unless the API returned it.
+ * Figures count up (anime.js CountUp) and cards and rows enter in a short cascade (Framer Motion).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,6 +12,8 @@ import type { JobPage, JobSummary } from '../lib/api';
 import { relative } from '../lib/format';
 import { useSession } from '../lib/session';
 import { Card, Empty, ErrorState, Skeleton, StatCard, StatusBadge, TableSkeleton } from '../components/ui';
+import { Stagger, StaggerItem } from '../components/motion';
+import { CountUp } from '../components/effects';
 
 const SCOPE_TEXT = { organisation: 'across the organisation', centre: 'in your centres and your own uploads', own: 'that you uploaded' };
 
@@ -57,14 +60,14 @@ export function Dashboard() {
         <Card><Empty icon={FileText} title="Nothing to show for your role">Your role does not include papers. Use the menu to reach the areas you manage.</Empty></Card>
       ) : error ? <ErrorState message={error} onRetry={load} /> : (
         <>
-          <div className="stats">
-            <StatCard label="Ready to download" icon={CheckCircle2} tone="success" to="/jobs?group=ready" value={summary ? summary.ready : <Skeleton width={40} height={28} />} foot="Verified, content unchanged" />
-            <StatCard label="In progress" icon={Loader2} tone="info" to="/jobs?group=processing" value={summary ? summary.processing : <Skeleton width={40} height={28} />} foot="Scanning, formatting, verifying" />
-            <StatCard label="Needs attention" icon={AlertTriangle} tone={summary?.needs_attention ? 'warning' : 'neutral'} to="/jobs?group=attention" value={summary ? summary.needs_attention : <Skeleton width={40} height={28} />} foot="Review or failed" />
-            {can.release
-              ? <StatCard label="Awaiting release" icon={BadgeCheck} tone={summary?.pending_release ? 'warning' : 'neutral'} to="/releases" value={summary ? summary.pending_release : <Skeleton width={40} height={28} />} foot="Waiting for a release decision" />
-              : <StatCard label="Total papers" icon={FileText} tone="neutral" to="/jobs" value={summary ? summary.total : <Skeleton width={40} height={28} />} foot="Last 30 days" />}
-          </div>
+          <Stagger className="stats">
+            <StaggerItem><StatCard label="Ready to download" icon={CheckCircle2} tone="success" to="/jobs?group=ready" value={summary ? <CountUp value={summary.ready} /> : <Skeleton width={40} height={28} />} foot="Verified, content unchanged" /></StaggerItem>
+            <StaggerItem><StatCard label="In progress" icon={Loader2} tone="info" to="/jobs?group=processing" value={summary ? <CountUp value={summary.processing} /> : <Skeleton width={40} height={28} />} foot="Scanning, formatting, verifying" /></StaggerItem>
+            <StaggerItem><StatCard label="Needs attention" icon={AlertTriangle} tone={summary?.needs_attention ? 'warning' : 'neutral'} to="/jobs?group=attention" value={summary ? <CountUp value={summary.needs_attention} /> : <Skeleton width={40} height={28} />} foot="Review or failed" /></StaggerItem>
+            <StaggerItem>{can.release
+              ? <StatCard label="Awaiting release" icon={BadgeCheck} tone={summary?.pending_release ? 'warning' : 'neutral'} to="/releases" value={summary ? <CountUp value={summary.pending_release} /> : <Skeleton width={40} height={28} />} foot="Waiting for a release decision" />
+              : <StatCard label="Total papers" icon={FileText} tone="neutral" to="/jobs" value={summary ? <CountUp value={summary.total} /> : <Skeleton width={40} height={28} />} foot="Last 30 days" />}</StaggerItem>
+          </Stagger>
           <div className="layout-2">
             <div>
               <Card title="Uploads in the last 14 days" desc="Papers uploaded per day">
@@ -76,17 +79,17 @@ export function Dashboard() {
                     Upload a Word (.docx) paper. It is scanned, formatted with the approved rules and independently verified before download.
                   </Empty>
                 ) : (
-                  <ul className="list" style={{ padding: '0 20px 6px' }}>
+                  <Stagger list className="list" style={{ padding: '0 20px 6px' }}>
                     {recent.items.map((j) => (
-                      <li key={j.job_id}>
+                      <StaggerItem list key={j.job_id}>
                         <Link to={`/jobs/${j.job_id}`} className="list-row">
                           <span className="file-icon"><FileText size={17} aria-hidden /></span>
                           <span className="list-main"><b>{j.label}</b><small>{j.centre_name || 'No centre'} · {j.uploaded_by || 'Unknown'} · {relative(j.created_at)}</small></span>
                           <StatusBadge status={j.status} release={j.release_status} />
                         </Link>
-                      </li>
+                      </StaggerItem>
                     ))}
-                  </ul>
+                  </Stagger>
                 )}
               </Card>
             </div>

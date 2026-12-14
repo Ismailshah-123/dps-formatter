@@ -5,13 +5,19 @@
  *  - MfaEnrolment: mandatory authenticator enrolment for owners/administrators.
  *  - ActivatePage: redeem an invitation / password-reset link (#token=… in the URL fragment,
  *    so the token never reaches server logs or Referer headers) and choose a password.
+ * The side panel shows a decorative 3D scene (PaperScene, three.js, loaded only on wide screens)
+ * and the text and form fade in (Framer Motion); both respect "reduce motion".
  */
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck } from 'lucide-react';
 import { ApiError, api, post } from '../lib/api';
 import type { Me } from '../lib/api';
 import { BrandEmblem, Field } from '../components/ui';
+import { Reveal } from '../components/motion';
+
+const PaperScene = lazy(() => import('../components/PaperScene'));
+const wideScreen = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: 961px)').matches;
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
 
@@ -19,11 +25,12 @@ function AuthFrame({ title, subtitle, children }: { title: string; subtitle: str
   return (
     <div className="auth">
       <aside className="auth-side" aria-hidden="true">
+        {wideScreen() && <Suspense fallback={null}><PaperScene /></Suspense>}
         <div className="row" style={{ gap: 12 }}>
           <BrandEmblem size={44} />
           <div><b style={{ color: '#fff', display: 'block' }}>Dawood Public School</b><small style={{ color: '#8f9cc0' }}>Exam Centre Formatter</small></div>
         </div>
-        <div>
+        <Reveal y={20}>
           <h1>Exam papers formatted to standard, without touching a word.</h1>
           <p>Upload Word papers, apply the centre's approved layout rules, and download only after an independent check confirms the exam text is unchanged.</p>
           <div className="auth-points">
@@ -31,11 +38,11 @@ function AuthFrame({ title, subtitle, children }: { title: string; subtitle: str
             <div><CheckCircle2 size={18} /> Independent verification before any download</div>
             <div><CheckCircle2 size={18} /> Malware scanning, encryption and a tamper-evident audit log</div>
           </div>
-        </div>
+        </Reveal>
         <div className="auth-foot">Private staff workspace · exam content is never altered</div>
       </aside>
       <main className="auth-main">
-        <div className="auth-card">
+        <Reveal className="auth-card" delay={0.08}>
           <div className="row only-mobile-flex" style={{ gap: 10 }}>
             <BrandEmblem size={40} />
             <div><b style={{ display: 'block' }}>Dawood Public School</b><small className="muted">Exam Centre Formatter</small></div>
@@ -43,7 +50,7 @@ function AuthFrame({ title, subtitle, children }: { title: string; subtitle: str
           <div><h2>{title}</h2><p className="muted" style={{ marginTop: 6 }}>{subtitle}</p></div>
           {children}
           <p className="auth-assurance"><ShieldCheck size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> Protected by encryption, MFA for administrators and an audit log.</p>
-        </div>
+        </Reveal>
       </main>
     </div>
   );

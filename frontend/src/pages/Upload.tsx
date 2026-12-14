@@ -9,6 +9,7 @@
  * Profiles come from GET /api/v1/profiles/active, which every uploader (teachers included)
  * may read. With one active profile it is preselected; with several, staff must choose one
  * (or the font-only baseline explicitly) before uploading.
+ * When files are added the drop-zone icon gives a short bounce (anime.js nudge).
  */
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
@@ -19,6 +20,7 @@ import type { ActiveProfile, Centre, Job } from '../lib/api';
 import { bytes, isProcessing } from '../lib/format';
 import { useSession } from '../lib/session';
 import { Card, Field, PageHeader, StatusBadge } from '../components/ui';
+import { nudge } from '../components/effects';
 
 type Row = {
   key: string; file: File; state: 'ready' | 'uploading' | 'processing' | 'done' | 'error';
@@ -40,6 +42,7 @@ export function UploadPage() {
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const icon = useRef<HTMLSpanElement>(null);
   const rowsRef = useRef<Row[]>([]);
   rowsRef.current = rows;
 
@@ -81,6 +84,7 @@ export function UploadPage() {
     if (big.length) notify('error', `Files over ${MAX_MB} MB are not accepted.`);
     const fresh = chosen.filter((f) => !bad.includes(f) && !big.includes(f))
       .map((file) => ({ key: `${file.name}-${file.size}-${Math.random()}`, file, state: 'ready' as const, progress: 0 }));
+    if (fresh.length) nudge(icon.current);
     setRows((rs) => {
       const kept = rs.filter((r) => r.state !== 'done' && r.state !== 'error');
       const merged = [...kept, ...fresh];
@@ -140,7 +144,7 @@ export function UploadPage() {
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
               onClick={() => input.current?.click()} role="button" tabIndex={0}
               onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}>
-              <span className="dz-icon"><UploadCloud size={26} aria-hidden /></span>
+              <span className="dz-icon" ref={icon}><UploadCloud size={26} aria-hidden /></span>
               <b>Drop .docx papers here</b>
               <span className="muted small">or <span style={{ color: 'var(--brand-600)', fontWeight: 600 }}>browse your computer</span> · up to {MAX_FILES} files, {MAX_MB} MB each</span>
               <input ref={input} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden

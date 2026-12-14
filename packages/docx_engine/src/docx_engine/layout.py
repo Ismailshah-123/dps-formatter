@@ -602,8 +602,8 @@ def apply_layout(pkg: DocxPackage, profile: Profile, meta: LayoutMeta | None = N
         widths = child_text_widths(doc)
         blocks, removed_paras = answer_mod.apply(doc, answers, widths, font, size)
         if blocks:
-            changes["answer_lines.blocks"] += blocks
-            changes["answer_lines.paragraphs_replaced"] += removed_paras
+            changes["answers.blocks"] += blocks
+            changes["answers.paragraphs_replaced"] += removed_paras
             findings.append(Finding("ANSWER_LINES_DRAWN", "info",
                                     "Answer lines typed under questions were redrawn as dotted "
                                     "lines counted from the marks (1 mark: 2 lines, 2 marks: 3, "

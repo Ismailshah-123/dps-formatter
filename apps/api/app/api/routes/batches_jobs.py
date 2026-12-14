@@ -66,6 +66,9 @@ CHECK_TITLES = {
     "L8": "Every equation is the profile size (math font unchanged)",
     "L9": "Marks sit at the right margin",
     "L10": "Question lines kept with what follows them",
+    "L11": "Answer lines drawn from the marks (only where lines were typed)",
+    "L12": "Multiple-choice options one per line, wording unchanged",
+    "L13": "Wide tables and pictures scaled to fit, proportions kept",
 }
 LAYOUT_CHANGE_KEY = r"^[a-z]+\.[a-z_]+$"
 FINDING_TEXT = {
@@ -76,7 +79,7 @@ FINDING_TEXT = {
     "COMMENTS": "Comments are present and were preserved.",
     "EXTERNAL_REFERENCES": "External references are present; they were never fetched.",
     "EXTERNAL_HYPERLINKS": "External hyperlinks were preserved; they were never fetched.",
-    "COMPLEX_SCRIPT_RUNS": "Urdu/Arabic or other right-to-left text was left untouched; its formatting rules are not confirmed yet.",
+    "COMPLEX_SCRIPT_RUNS": "Urdu/Arabic or other right-to-left text kept its own font and size (Calibri has no Urdu letters); check it in Word.",
     "EQUATIONS_UNTOUCHED": "Equations were left untouched (formatting scope not confirmed).",
     "SYMBOL_RUNS_UNTOUCHED": "Symbol-font characters (bullets, ticks) were left untouched.",
     "EMPTY_DOCUMENT": "The document contains no text.",
@@ -85,10 +88,15 @@ FINDING_TEXT = {
     "HEADER_TOO_LONG": "The header title is too long to fit on one line, so the header was left as it was.",
     "LASTPAGE_BOOKMARK_EXISTS": "The paper already has a LastPage bookmark; the header was left as it was.",
     "LANDSCAPE_SECTION_KEPT": "A landscape section was kept as it is; check its page size.",
-    "TABLE_WIDER_THAN_TEXT": "A table is wider than the new text width; it was not resized. Check it in Word.",
+    "TABLE_WIDER_THAN_TEXT": "A table is wider than the text width and was not resized. Check it in Word.",
     "EQUATIONS_SIZED": "Equations were set to the profile size; their content, structure and math font are unchanged.",
     "OLD_EQUATION_OBJECTS": "Old Equation Editor / MathType objects were kept as pictures; check their size in Word.",
-    "IMAGE_WIDER_THAN_TEXT": "A picture is wider than the new text width; it was not resized. Check it in Word.",
+    "IMAGE_WIDER_THAN_TEXT": "A picture or shape is wider than the text width and was not resized. Check it in Word.",
+    "ANSWER_LINES_DRAWN": "Answer lines typed under questions were redrawn as dotted lines counted from the marks (1 mark: 2 lines, 2 marks: 3, 3 marks: 4).",
+    "MCQ_OPTIONS_ONE_PER_LINE": "Multiple-choice options typed on one line now start on their own lines; wording and labels are unchanged.",
+    "WIDE_CONTENT_FITTED": "Tables or pictures wider than the page were narrowed to fit; proportions are kept.",
+    "BLANK_PAGE_BEFORE_FIRST_QUESTION": "About half a page or more of empty lines comes before the first question and may print as an empty page. It was kept; delete it in Word if it is not needed.",
+    "LONG_BLANK_GAP": "Most of a page (or more) of empty lines was found inside the paper. It was kept; check that the space is intended.",
 }
 _SCOPE_FINDING = "SCOPE_NOT_COVERED."
 

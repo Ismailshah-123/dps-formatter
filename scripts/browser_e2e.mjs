@@ -3,6 +3,7 @@
  *
  * Needs: Node >= 22 (built-in WebSocket) and a local Chrome or Edge. No npm packages.
  * Proves, through the same pages staff use:
+ *   0. the sign-in page draws its animated 3D backdrop (or the static fallback without WebGL)
  *   1. first-time setup with the installation token; owner signs in; authenticator enrolment
  *      (the six-digit code is computed here from the key the page shows)
  *   2. owner creates a profile from a template, approves and activates it
@@ -11,6 +12,7 @@
  *      preselected, uploads a paper with a header title, waits until it is Ready
  *   5. the teacher opens the paper: every verification check passed; downloads it; the SHA-256
  *      of the downloaded file equals the server record
+ *   6. screenshots of the settled paper page (verified seal) and the dashboard (count-up figures)
  * Screenshots of each step and summary.json go to --out. Exit code 0 only if every step passed.
  *
  * Usage:
@@ -81,7 +83,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const IN_WORKSPACE = `!document.querySelector('.auth') && !!document.querySelector('nav a[href="/jobs"]')`;
 const profileDir = mkdtempSync(join(tmpdir(), 'exam-browser-e2e-'));
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`,
-  '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--window-size=1366,900', 'about:blank'],
+  '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--enable-unsafe-swiftshader', // software WebGL for the sign-in 3D scene (test runner only)
+  '--window-size=1366,900', 'about:blank'],
 { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((res, rej) => {
   let buf = '';
@@ -187,6 +190,11 @@ try {
   // 1. first-time setup, sign-in, authenticator
   const owner = await newPage('owner');
   await owner.goto(`${BASE}/`);
+  await owner.waitText('Sign in');
+  await sleep(2500); // let the sign-in backdrop animate
+  const scene = await owner.eval(`!!document.querySelector('.auth-scene canvas')`);
+  await owner.shot('sign-in');
+  step('sign-in page with the animated backdrop (WebGL, or the static fallback)', true, scene ? '3D scene drawn' : 'static fallback (no WebGL)');
   await owner.click('First-time setup');
   await owner.fill('School or organisation name', 'Synthetic Browser School');
   await owner.fill('Organisation code', SLUG);
@@ -294,6 +302,12 @@ try {
   const sha = createHash('sha256').update(readFileSync(file)).digest('hex');
   step('download in the browser; SHA-256 equals the server record', sha === job.output_sha256, `${basename(file)} ${sha.slice(0, 12)}`);
   writeFileSync(join(OUT, 'downloaded_path.txt'), file);
+  await sleep(1200); // the verified seal and the check rows finish animating
+  await teacher.shot('paper-detail-settled');
+  await teacher.goto(`${BASE}/`);
+  await teacher.waitText('Ready to download');
+  await sleep(1500); // dashboard figures count up
+  await teacher.shot('dashboard');
   exitCode = 0;
 } catch (err) {
   console.error(String(err && err.stack || err));

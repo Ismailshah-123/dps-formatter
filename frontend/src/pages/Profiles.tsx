@@ -130,10 +130,21 @@ function LayoutTable({ layout }: { layout: ProfileLayout }) {
   if (layout.keep) {
     rows.push({ name: 'Page flow', setting: 'Question line kept with its first answer lines', on: layout.keep.enabled, source: layout.keep.source });
   }
+  if (layout.answer_lines) {
+    const a = layout.answer_lines;
+    const table = Object.entries(a.lines_by_marks).sort(([x], [y]) => Number(x) - Number(y)).map(([k, v]) => `${k} mark${k === '1' ? '' : 's'} → ${v}`).join(', ');
+    rows.push({ name: 'Answer lines', setting: `Typed answer lines redrawn as ${a.leader === 'dot' ? 'dotted' : a.leader} lines: ${table}, then +${a.extra_lines_per_mark} per mark (max ${a.max_lines}); ${a.line_pitch / 20} pt apart; never added where none were typed`, on: a.enabled, source: a.source });
+  }
+  if (layout.mcq) {
+    rows.push({ name: 'Multiple choice', setting: 'Options typed on one line start on their own lines (A–D); options kept with the question', on: layout.mcq.enabled, source: layout.mcq.source });
+  }
+  if (layout.fit) {
+    rows.push({ name: 'Wide tables and pictures', setting: 'Scaled down to the text width, proportions kept; floating pictures flagged', on: layout.fit.enabled, source: layout.fit.source });
+  }
   if (layout.cleanup) {
     const c = layout.cleanup;
     const parts = [c.remove_highlight && 'highlights', c.remove_run_shading && 'shading', c.black_text && 'coloured text'].filter(Boolean).join(', ');
-    rows.push({ name: 'Draft cleanup', setting: `Remove ${parts}${c.line_rule_auto ? '; write line rules' : ''}`, on: c.enabled, source: c.source });
+    rows.push({ name: 'Draft cleanup', setting: `Remove ${parts}${c.complex_script ? ' (Urdu text too; its font is kept)' : ''}${c.line_rule_auto ? '; write line rules' : ''}`, on: c.enabled, source: c.source });
   }
   return (
     <div className="table-wrap mt">
@@ -155,9 +166,8 @@ function LayoutTable({ layout }: { layout: ProfileLayout }) {
 }
 
 const PENDING = [
-  'Answer lines: dotted, by marks', 'MCQ option layout', 'Question numbering and indentation',
-  'Section / subject page breaks',
-  'Tables and pictures wider than the page', 'Urdu / right-to-left typography',
+  'Question numbering and indentation', 'Section / subject page breaks',
+  'Urdu typography (Nastaleeq font and size)', 'Floating pictures and shapes wider than the page',
 ];
 
 export function StandardPage() {
@@ -167,8 +177,8 @@ export function StandardPage() {
       <section className="panel">
         <h2>Confirmed</h2>
         <p><Badge tone="success">Applied</Badge> Confirmed baseline: Calibri, 12 pt for body and table text.</p>
-        <p><Badge tone="info">Templates</Badge> Senior IX-XI, Junior I-VIII and Large print: Legal page, Calibri, one centred header “title Page N of M” numbered from 2 (M = the last page) and placed 0.55 in from the top with one line of space above the text, no footer, equations at 12 pt with the maths font kept, marks at the right margin, each question line kept on the same page as its first answer lines (never with a picture taller than 4.5 in, so no half-empty pages), highlights and coloured text removed. Large print keeps every size the teacher chose. A template applies only after a profile is created from it, approved and activated.</p>
-        <p className="muted small">Urdu/Arabic text, equations and symbol characters are left untouched and reported.</p>
+        <p><Badge tone="info">Templates</Badge> Senior IX-XI, Junior I-VIII and Large print: Legal page, Calibri, one centred header “title Page N of M” numbered from 2 (M = the last page) and placed 0.55 in from the top with one line of space above the text, no footer, equations at 12 pt with the maths font kept, marks at the right margin, each question line kept on the same page as its first answer lines (never with a picture taller than 4.5 in, so no half-empty pages), highlights and coloured text removed. Typed answer lines are redrawn as dotted lines counted from the marks (1 mark: 2 lines, 2 marks: 3, 3 marks: 4); multiple-choice options typed on one line start on their own lines; tables and pictures wider than the page are scaled to fit. Large print keeps every size the teacher chose and spaces answer lines 30 pt apart. The shared template has no answer-line or MCQ rule. A template applies only after a profile is created from it, approved and activated.</p>
+        <p className="muted small">Urdu/Arabic text keeps its own font and size (Calibri has no Urdu letters); Urdu question labels are recognised for page flow. A page of empty lines before Q1 is reported, never deleted. Equations and symbol characters are left untouched and reported.</p>
       </section>
       <section className="panel">
         <h2>Next to be built</h2>

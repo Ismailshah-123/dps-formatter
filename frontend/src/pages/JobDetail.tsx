@@ -5,8 +5,10 @@
  * fixed catalogue), file integrity and retention details.
  * Download is fail-closed: the button exists only when the server says `downloadable`; the
  * server re-verifies status, release and the SHA-256 again on every download.
+ * A verified, ready paper shows an animated seal, and the checks appear one after another
+ * (anime.js; skipped when the OS asks to reduce motion).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle, BadgeCheck, Check, CheckCircle2, Clock, Download, FileCheck2, Loader2, RotateCcw, ShieldCheck,
@@ -18,6 +20,7 @@ import type { Job } from '../lib/api';
 import { REASONS, bytes, formatDate, isProcessing, relative, shortHash } from '../lib/format';
 import { useSession } from '../lib/session';
 import { Badge, Card, ConfirmButton, Dialog, ErrorState, Field, PageHeader, Skeleton } from '../components/ui';
+import { VerifiedSeal, useCascade } from '../components/effects';
 
 export function JobDetailPage() {
   const { id = '' } = useParams();
@@ -37,6 +40,8 @@ export function JobDetailPage() {
     const t = window.setInterval(load, 2500);
     return () => window.clearInterval(t);
   }, [job, load]);
+  const checksRef = useRef<HTMLUListElement>(null);
+  useCascade(checksRef, 'li', `${job?.job_id}:${job?.report?.status}:${job?.report?.checks?.length ?? 0}`);
 
   if (error) return <ErrorState message={error} onRetry={load} />;
   if (!job) return <div className="stack"><Skeleton width="40%" height={28} /><Skeleton height={120} /><Skeleton height={240} /></div>;
@@ -87,7 +92,9 @@ export function JobDetailPage() {
       <Card><Stepper job={job} /></Card>
 
       <div className="status-banner" role="status">
-        <span className={`sb-icon tone-bg-${banner.tone}`}><BIcon size={20} className={isProcessing(job.status) ? 'spin' : undefined} aria-hidden /></span>
+        {job.status === 'complete' && report?.status === 'ready'
+          ? <span className="sb-icon sb-seal"><VerifiedSeal size={40} /></span>
+          : <span className={`sb-icon tone-bg-${banner.tone}`}><BIcon size={20} className={isProcessing(job.status) ? 'spin' : undefined} aria-hidden /></span>}
         <div><h2>{banner.title}</h2><p>{banner.text}</p>{job.release_note && <p><b>Release note:</b> {job.release_note}</p>}</div>
         <div className="sb-actions">
           {job.can_release && <>
@@ -103,7 +110,7 @@ export function JobDetailPage() {
           {report && report.checks ? (
             <Card title="Verification report" desc="Independent checks run after formatting. They compare the output with the original."
               action={<Badge tone={report.status === 'ready' ? 'success' : 'warning'}>{report.passed_check_count} of {report.check_count} passed</Badge>}>
-              <ul className="checks">
+              <ul className="checks" ref={checksRef}>
                 {report.checks.map((c) => (
                   <li key={c.id} className={c.passed ? 'pass' : 'fail'}>
                     {c.passed ? <CheckCircle2 size={17} aria-label="Passed" /> : <XCircle size={17} aria-label="Failed" />}

@@ -34,7 +34,7 @@ This catalog is a navigation aid for the current source checkpoint. It describes
 | `alembic.ini` | Alembic migration configuration. |
 | `app/main.py` | FastAPI application construction, middleware and router registration. |
 | `app/api/routes/auth.py` | Authentication, bootstrap, login, MFA, current-user/session and logout routes. |
-| `app/api/routes/batches_jobs.py` | Batch/job status, retry and download route boundary. |
+| `app/api/routes/batches_jobs.py` | Batch/job status, retry and download route boundary. Holds the fixed, content-free catalogue of check titles (I1-I7, S1, C1, L1-L13) and finding explanations; a report the strict projection cannot validate is refused (503), so every engine change must keep `tests/unit/test_report_catalogue.py` green. |
 | `app/api/routes/health.py` | Health and readiness endpoints. |
 | `app/api/routes/profiles.py` | Formatting-profile lifecycle API. |
 | `app/api/routes/tenancy.py` | Organisation and centre operations. |
@@ -96,10 +96,17 @@ This catalog is a navigation aid for the current source checkpoint. It describes
 | `pipeline.py` | High-level deterministic inspect/format/verify orchestration. |
 | `profile.py` | Formatting profile schema, validation and rule representation. |
 | `survey.py` | Inspection/survey output for document structures. |
-| `verify.py` | Independent post-format content/structure verification (I1-I7, S1, C1; runs L1-L7 when layout rules are active). |
-| `layout.py` | Layout stage: page size/margins, single header "title Page N of M" with PAGE + PAGEREF LastPage, numbering start, footer removal, highlight/colour cleanup, lineRule fix. Only confirmed rules. |
-| `verify_layout.py` | Comparison views that remove exactly the allowlisted layout markup, plus checks L1-L7 (page, header, header text, LastPage bookmark, line rules, cleanup, package relationships). |
-| `templates.py` | Built-in profile templates from the owner's rule books (`dps_shared_layout_v1`). Creating from a template makes a DRAFT that still needs approval and activation. |
+| `verify.py` | Independent post-format content/structure verification (I1-I7, S1, C1; runs L1-L13 when layout rules are active, on views aligned around answer blocks). |
+| `layout.py` | Layout stage: page size/margins, single header "title Page N of M" with PAGE + PAGEREF LastPage, numbering start, footer removal, highlight/colour cleanup (Urdu runs too when enabled), lineRule fix, then marks, MCQ, fit, answer lines, keep, blank-gap findings. Only confirmed rules. |
+| `answer_lines.py` | Engine 0.3.0: typed answer lines after a question with marks redrawn as dotted lines counted from the marks (1->2, 2->3, 3->4, +1, max 12); never invents lines. Shared by formatter and verifier (L11). |
+| `mcq.py` | Engine 0.3.0: MCQ options typed on one line put one per line (line break replaces the separator; text and labels unchanged); option groups and lettered lists for keep; verifier normal form and L12. |
+| `fit.py` | Engine 0.3.0: tables and inline pictures wider than the text width scaled down proportionally; verifier width stripping and L13. |
+| `gaps.py` | Engine 0.3.0: reports a page of empty lines before Q1 (BLANK_PAGE_BEFORE_FIRST_QUESTION) or a long empty gap (LONG_BLANK_GAP); never removes anything. |
+| `layout_metrics.py` | Printed-height estimates of paragraphs (size, line spacing, space before/after through styles) used by gaps.py. |
+| `keep.py` | Keep-together: question/part lines (English and Urdu labels) kept with what follows, answer paragraphs never glued onward, MCQ option groups kept with their question; L10. |
+| `marks.py` | Marks flush right at a right tab at the text width (left-to-right paragraphs only); L9. |
+| `verify_layout.py` | Comparison views that remove exactly the allowlisted layout markup, source/output alignment around answer blocks, plus checks L1-L13 (page, header, header text, LastPage bookmark, line rules, cleanup, package relationships, equations, marks, keep, answer lines, MCQ, fit). |
+| `templates.py` | Built-in profile templates from the owner's rule books (senior, junior, large print, shared). Creating from a template makes a DRAFT that still needs approval and activation. |
 | `version.py` | Engine version metadata. |
 | `xmlutil.py` | Safe XML parsing and utility functions. |
 
@@ -231,6 +238,15 @@ The remaining files under `docs/` are project specifications, decisions, handove
 | apps/api/app/api/routes/notifications.py | GET notifications, POST mark read |
 | apps/api/migrations/versions/0010_release_notifications_sessions.py | Release columns, notifications table, session device info |
 | frontend/src/components/Topbar.tsx | Command palette, notification bell, theme and user menus |
+| frontend/src/components/motion.tsx, motionFeatures.ts | Framer Motion primitives: page transitions, reveal, staggered cards/lists; honours reduce-motion; features loaded after first paint |
+| frontend/src/components/effects.tsx | anime.js effects: dashboard count-up, verified seal, cascading check rows, drop-zone bounce |
+| frontend/src/components/PaperScene.tsx | three.js sign-in backdrop (exam sheets settling into a stack); lazy-loaded on wide screens only; still frame for reduce-motion |
+| scripts/make_synthetic_paper.py | Synthetic test paper exercising every rule (answer lines, MCQ, wide table/picture, Urdu, equation, optional blank page); used by tests |
+| scripts/browser_e2e.mjs | Headless Chrome (DevTools protocol) end-to-end: sign-in backdrop (3D scene or fallback), setup, MFA, profile, invite teacher, upload, verify, download + SHA-256, settled paper page and dashboard screenshots |
+| apps/api/app/storage/* | Encrypted local storage backend (AES-GCM per tenant; restored 2026-12-14) |
+| tests/unit/test_engine_step3.py | Engine 0.3.0 rules and checks L11-L13, Urdu, blank-page warning (synthetic only) |
+| tests/unit/test_report_catalogue.py | Every DPS template x synthetic paper: the real engine report passes the API's strict report projection, and every check id / finding code has a fixed API title or explanation |
+| .gitattributes | LF line endings for every text file |
 | frontend/src/pages/Releases.tsx, Account.tsx | Release queue; My account |
 | docker-compose.https.yml, infra/tls/*, scripts/make_selfsigned_cert.sh | HTTPS front door |
 | tests/unit/test_mailer.py; new tests in test_api_pg.py and test_access_matrix.py | Milestone 2 tests |

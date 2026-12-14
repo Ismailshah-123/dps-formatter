@@ -13,7 +13,8 @@ What it never does:
   * it never changes the question paragraph.
 The new paragraph has no text: each line is a tab with a dot leader to a right tab stop at the
 text width, separated by line breaks; exact line height ``line_pitch`` (24 pt by default),
-keep-lines so a block never splits across pages, indented like the first replaced line.
+12 pt of space after the block, keep-lines so a block never splits across pages, indented like
+the first replaced line.
 Right-to-left (Urdu) blocks get the same full-width lines without the indent.
 Inputs/outputs: lxml ``w:document`` root, ``AnswerLinesRule`` -> plan / in-place edit.
 Verification (verify_layout): the planned source blocks and the output answer paragraphs are
@@ -37,6 +38,7 @@ from .profile import AnswerLinesRule
 LINE_CHARS = frozenset("._-\u2010\u2011\u2012\u2013\u2014\u2026\u00b7\u2024\u2025 \t\u00a0")
 RULING_CHARS = frozenset("._\u2026\u00b7\u2024\u2025-\u2013\u2014")
 MIN_RULING = 5  # at least five dots/underscores make a typed line
+SPACE_AFTER = 240  # twips (12 pt) between the last answer line and the next question
 _P_CHILDREN = {w("pPr"), w("r"), w("proofErr")}
 _RUN_CHILDREN = {w("rPr"), w("t"), w("tab")}
 _LEADERS = ("dot", "underscore", "hyphen", "middleDot", "heavy")
@@ -214,7 +216,7 @@ def build(lines: int, text_width: int, rule: AnswerLinesRule, indent: int | None
     tab.set(w("pos"), str(text_width))
     insert_ordered(ppr, tabs, PPR_ORDER)
     sp = etree.Element(w("spacing"))
-    for k, v in (("before", "0"), ("after", "0"), ("line", str(rule.line_pitch)), ("lineRule", "exact")):
+    for k, v in (("before", "0"), ("after", str(SPACE_AFTER)), ("line", str(rule.line_pitch)), ("lineRule", "exact")):
         sp.set(w(k), v)
     insert_ordered(ppr, sp, PPR_ORDER)
     if indent:

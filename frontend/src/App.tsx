@@ -7,6 +7,7 @@
  * Routes: "/" dashboard · "/upload" · "/jobs" · "/jobs/:id" · "/releases" · "/staff"
  *   · "/profiles" · "/standard" · "/audit" · "/settings" · "/account" · "/activate" (public)
  * Navigation hides areas a role cannot use; the API still enforces every permission.
+ * Pages change with a short fade-and-lift (PageTransition; skipped when the OS asks to reduce motion).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -20,6 +21,7 @@ import type { JobSummary, Me, Organization } from './lib/api';
 import { SessionProvider, useSession } from './lib/session';
 import type { Permissions } from './lib/session';
 import { BrandEmblem, Empty } from './components/ui';
+import { PageTransition } from './components/motion';
 import { CommandPalette, NotificationBell, ThemeMenu, UserMenu } from './components/Topbar';
 import { ActivatePage, AuthScreen, MfaEnrolment } from './pages/Auth';
 import { Dashboard } from './pages/Dashboard';
@@ -176,8 +178,9 @@ function Workspace() {
           <NotificationBell />
           <UserMenu />
         </header>
-        <main className="content" id="main" key={location.pathname}>
-          <Routes>
+        <main className="content" id="main">
+          <PageTransition id={location.pathname}>
+          <Routes location={location}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/upload" element={guard(can.upload, <UploadPage />)} />
             <Route path="/jobs" element={guard(can.viewJobs, <JobsPage />)} />
@@ -191,6 +194,7 @@ function Workspace() {
             <Route path="/account" element={<AccountPage />} />
             <Route path="*" element={<section className="card"><Empty icon={Search} title="Page not found">The page you opened does not exist.</Empty></section>} />
           </Routes>
+          </PageTransition>
         </main>
       </div>
       {palette && <CommandPalette onClose={() => setPalette(false)} onGo={(to) => { setPalette(false); navigate(to); }} />}
