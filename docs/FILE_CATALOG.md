@@ -245,6 +245,9 @@ The remaining files under `docs/` are project specifications, decisions, handove
 | scripts/browser_e2e.mjs | Headless Chrome (DevTools protocol) end-to-end: sign-in backdrop (3D scene or fallback), setup, MFA, profile, invite teacher, upload, verify, download + SHA-256, settled paper page and dashboard screenshots |
 | apps/api/app/storage/* | Encrypted local storage backend (AES-GCM per tenant; restored 2026-12-14) |
 | tests/unit/test_engine_step3.py | Engine 0.3.0 rules and checks L11-L13, Urdu, blank-page warning (synthetic only) |
+| infra/render/Dockerfile | QA-only image: LibreOffice + poppler + Calibri/Cambria-compatible and Noto fonts to render .docx -> PDF -> PNG; not part of the product |
+| scripts/render_check.sh | Builds the render image; `render <dir> <file.docx>` (no network) or `test` (runs the renderer-dependent pytest) |
+| docs/MILESTONE5_REPORT_2026-12-15.md | Milestone 5: exact commands and results, methods chosen, open questions, remaining issues |
 | tests/unit/test_report_catalogue.py | Every DPS template x synthetic paper: the real engine report passes the API's strict report projection, and every check id / finding code has a fixed API title or explanation |
 | .gitattributes | LF line endings for every text file |
 | frontend/src/pages/Releases.tsx, Account.tsx | Release queue; My account |
