@@ -71,7 +71,8 @@ _DPS_SHARED_LAYOUT_V1: dict[str, Any] = {
             "remove_highlight": True,
             "remove_run_shading": True,
             "black_text": True,
-            "line_rule_auto": True
+            "line_rule_auto": True,
+            "complex_script": True
         },
         "math": {
             "status": "confirmed",
@@ -88,8 +89,33 @@ _DPS_SHARED_LAYOUT_V1: dict[str, Any] = {
             "status": "confirmed",
             "enabled": True,
             "source": "Both owner rule books: a question line is never alone at the bottom of a page (keep-with-next)"
+        },
+        "fit": {
+            "status": "confirmed",
+            "enabled": True,
+            "source": "Owner 2026-12-14: wide tables and pictures fit the page (scaled, proportions kept)"
         }
     }
+}
+
+# Owner 2026-12-14 (next steps, item 3): dotted answer lines counted from the marks
+# (1 mark -> 2 lines, 2 -> 3, 3 -> 4) and MCQ options one per line. The two rule books do not
+# agree on the details, so these are in the senior/junior/large-print profiles only (the
+# owner delegated those choices), not in the shared one.
+_ANSWER_LINES = {
+    "status": "confirmed",
+    "enabled": True,
+    "source": "Owner 2026-12-14: dotted answer lines by marks (1->2, 2->3, 3->4 lines)",
+    "lines_by_marks": {"1": 2, "2": 3, "3": 4},
+    "extra_lines_per_mark": 1,
+    "max_lines": 12,
+    "leader": "dot",
+    "line_pitch": 480,
+}
+_MCQ = {
+    "status": "confirmed",
+    "enabled": True,
+    "source": "Owner 2026-12-14: MCQ options one per line (A-D), kept with the question",
 }
 
 def _variant(name: str, top: int | None, bottom: int | None, header: int | None,
@@ -101,12 +127,15 @@ def _variant(name: str, top: int | None, bottom: int | None, header: int | None,
     page = d["layout"]["page"]
     page.update({"top": top, "bottom": bottom, "header": header, "footer": footer,
                  "source": source})
+    d["layout"]["answer_lines"] = copy.deepcopy(_ANSWER_LINES)
+    d["layout"]["mcq"] = copy.deepcopy(_MCQ)
     if large_print:
         # Large-print papers are an accessibility arrangement: keep every size as the
         # teacher set it (text and equations); only the font name becomes Calibri.
         d["rules"][0]["description"] = "Body and table text: Calibri (sizes kept: large print)"
         d["rules"][0]["run_properties"] = {"font": "Calibri", "size_pt": None}
         d["layout"].pop("math")
+        d["layout"]["answer_lines"]["line_pitch"] = 600  # 30 pt lines for large writing
     return d
 
 
@@ -132,16 +161,19 @@ _DPS_LARGE_PRINT_V1 = _variant(
 TEMPLATES: dict[str, tuple[str, dict[str, Any]]] = {
     "dps_senior_v1": (
         "Classes IX-XI: Legal, margins from the house style, header 'title Page N of M' from "
-        "page 2, Calibri 12, equations 12 pt, marks flush right, cleanup", _DPS_SENIOR_V1),
+        "page 2, Calibri 12, equations 12 pt, marks flush right, dotted answer lines by marks, "
+        "MCQ one option per line, wide tables/pictures fitted, cleanup", _DPS_SENIOR_V1),
     "dps_junior_v1": (
         "Classes I-VIII: Legal, margins from the formatting spec, header 'title Page N of M' "
-        "from page 2, Calibri 12, equations 12 pt, marks flush right, cleanup", _DPS_JUNIOR_V1),
+        "from page 2, Calibri 12, equations 12 pt, marks flush right, dotted answer lines by "
+        "marks, MCQ one option per line, wide tables/pictures fitted, cleanup", _DPS_JUNIOR_V1),
     "dps_large_print_v1": (
         "Large-print papers: as junior, but every text and equation size is kept; only the "
-        "font becomes Calibri", _DPS_LARGE_PRINT_V1),
+        "font becomes Calibri; answer lines 30 pt apart", _DPS_LARGE_PRINT_V1),
     "dps_shared_layout_v1": (
         "Only the rules both rule books share: Legal, side margins 1134, header from page 2, "
-        "Calibri 12, equations 12 pt, marks flush right, cleanup", _DPS_SHARED_LAYOUT_V1),
+        "Calibri 12, equations 12 pt, marks flush right, wide tables/pictures fitted, cleanup",
+        _DPS_SHARED_LAYOUT_V1),
 }
 
 

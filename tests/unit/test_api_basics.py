@@ -7,6 +7,7 @@ import pytest
 from app.core.config import Settings
 from app.core.logging import JsonFormatter, register_redaction_pattern, scrub
 from app.main import create_app
+from docx_engine.version import ENGINE_VERSION
 from fastapi.testclient import TestClient
 
 
@@ -18,7 +19,7 @@ def client():
 def test_health_and_meta(client):
     assert client.get("/health/live").json() == {"status": "ok"}
     meta = client.get("/api/v1/meta").json()
-    assert meta["product"] and meta["engine_version"] == "0.2.0"
+    assert meta["product"] and meta["engine_version"] == ENGINE_VERSION
 
 
 def test_security_headers_present(client):

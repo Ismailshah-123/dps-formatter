@@ -73,6 +73,9 @@ def candidate(p: etree._Element) -> tuple[list[Unit], int, int] | None:
     jc = p.find(f"{w('pPr')}/{w('jc')}")
     if jc is not None and jc.get(w("val")) in ("right", "end", "center"):
         return None
+    bidi = p.find(f"{w('pPr')}/{w('bidi')}")
+    if bidi is not None and (bidi.get(w("val")) or "1").lower() not in ("0", "false", "off"):
+        return None  # right-to-left paragraph: tab stops run from the right; leave as typed
     us = units(p)
     if not us:
         return None
@@ -157,6 +160,9 @@ def candidate_detached(p: etree._Element) -> tuple[list[Unit], int, int] | None:
     jc = p.find(f"{w('pPr')}/{w('jc')}")
     if jc is not None and jc.get(w("val")) in ("right", "end", "center"):
         return None
+    bidi = p.find(f"{w('pPr')}/{w('bidi')}")
+    if bidi is not None and (bidi.get(w("val")) or "1").lower() not in ("0", "false", "off"):
+        return None  # right-to-left paragraph: tab stops run from the right; leave as typed
     us = units(p)
     if not us:
         return None

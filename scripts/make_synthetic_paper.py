@@ -94,7 +94,13 @@ def build(blank_page: bool = False) -> bytes:
     tblw.set(f"{w_ns}type", "dxa")
     for row in tbl.tr_lst:
         for tc in row.tc_lst:
-            tc.get_or_add_tcPr().append(parse_xml(f'<w:tcW {nsdecls("w")} w:w="2800" w:type="dxa"/>'))
+            tcpr = tc.get_or_add_tcPr()
+            tcw = tcpr.find(f"{w_ns}tcW")  # python-docx may already have written one
+            if tcw is None:
+                tcw = parse_xml(f'<w:tcW {nsdecls("w")}/>')
+                tcpr.insert(0, tcw)
+            tcw.set(f"{w_ns}w", "2800")
+            tcw.set(f"{w_ns}type", "dxa")
     para("Q7. Study the invented diagram.")
     doc.add_picture(io.BytesIO(_png()), width=Inches(7.5))  # wider than 6.925 in
     para("Q8. The made-up formula is shown below.")

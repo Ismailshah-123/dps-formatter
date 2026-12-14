@@ -12,11 +12,22 @@ package that the run formatter has already processed. It changes LAYOUT ONLY:
     fractions, roots, matrices, sub/superscripts still draw correctly);
   * marks: "text   [2]" -> "text<TAB>[2]" with one right tab stop at the text width
     (whitespace and tab stops only; see marks.py);
+  * mcq: options typed on one line are put one per line (a line break replaces the spaces
+    before each label; mcq.py);
+  * fit: tables and inline pictures wider than the text width are scaled down
+    proportionally (fit.py);
+  * answer_lines: answer lines the teacher typed after a question with marks are redrawn as
+    dotted lines counted from the marks (answer_lines.py);
   * keep: question/part lines get keep-with-next and keep-lines (keep.py);
   * cleanup: highlight, run shading and non-black colour are removed from runs the font
-    rule targets, and ``lineRule="auto"`` is written where ``w:line`` has no rule.
-Text, order, tables, images, fields and equations in the body are never touched; the
-independent verifier proves it. Every change is counted in ``LayoutResult.changes``.
+    rule targets (and, when ``complex_script`` is on, from Urdu/right-to-left runs, whose
+    font and size are never changed), and ``lineRule="auto"`` is written where ``w:line``
+    has no rule.
+Long runs of empty lines (a page of blank lines before Q1) are reported, never removed
+(gaps.py). The text of the paper is never changed: no character is added, removed or
+altered except the whitespace the marks and MCQ rules replace with a tab or line break, and
+the line-only paragraphs the answer-lines rule redraws. The independent verifier proves it.
+Every change is counted in ``LayoutResult.changes``.
 Inputs/outputs: ``DocxPackage`` + ``Profile`` + ``LayoutMeta`` -> ``LayoutResult``.
 Security: deterministic, no network, no AI; the header title is typed by staff at upload
 and is length-checked; no exam text is logged.
@@ -31,19 +42,26 @@ from xml.sax.saxutils import escape
 
 from lxml import etree
 
+from . import answer_lines as answer_mod
+from . import fit as fit_mod
 from . import keep as keep_mod
 from . import marks as marks_mod
+from . import mcq as mcq_mod
 from .blocks import block_scope, parse_content_parts
-from .formatter import plan_paragraph, rpr_of
+from .formatter import has_complex_script, plan_paragraph, rpr_of
+from .gaps import blank_gap_findings
 from .inventory import Finding
 from .ooxml import RPR_ORDER, R, W, insert_ordered, local, m, w
 from .package import DocxPackage
 from .profile import (
+    AnswerLinesRule,
     CleanupRule,
+    FitRule,
     HeaderRule,
     KeepRule,
     MarksRule,
     MathRule,
+    McqRule,
     PageSetupRule,
     Profile,
 )
@@ -182,7 +200,7 @@ def _cleanup(parsed: dict[str, etree._Element], profile: Profile, rule: CleanupR
     for part, root in parsed.items():
         for p in list(root.iter(w("p"))):
             for t in plan_paragraph(p, block_scope(p, part), "unclassified", rules):
-                if t.props is None:
+                if t.props is None and not (rule.complex_script and complex_target(t)):
                     continue
                 rpr = rpr_of(t)
                 if rpr is None:
@@ -213,8 +231,14 @@ def _cleanup(parsed: dict[str, etree._Element], profile: Profile, rule: CleanupR
     return dirty
 
 
+def complex_target(t) -> bool:
+    """A right-to-left (Urdu/Arabic) run left out of the font rule; the cleanup rule may
+    still remove its highlight/shading/colour when ``complex_script`` is on."""
+    return t.kind == "run" and t.reason == "complex_script" and has_complex_script(t.owner)
+
+
 def _page(doc: etree._Element, rule: PageSetupRule, changes: Counter[str],
-          findings: list[Finding]) -> bool:
+          findings: list[Finding], report_wide: bool = True) -> bool:
     dirty = False
     landscape = 0
     narrowest: int | None = None
@@ -252,7 +276,7 @@ def _page(doc: etree._Element, rule: PageSetupRule, changes: Counter[str],
         findings.append(Finding("LANDSCAPE_SECTION_KEPT", "review",
                                 "A landscape section was kept as it is; check its page size.",
                                 landscape))
-    if narrowest:
+    if narrowest and report_wide:
         wide_tables = 0
         for tbl in doc.iter(w("tbl")):
             tw_el = tbl.find(f"{w('tblPr')}/{w('tblW')}")
@@ -422,6 +446,53 @@ def paragraph_text_widths(doc: etree._Element) -> dict[etree._Element, int]:
     return out
 
 
+def child_text_widths(doc: etree._Element) -> dict[etree._Element, int]:
+    """Text width (twips) of the section each top-level body element belongs to."""
+    body = doc.find(w("body"))
+    if body is None:
+        return {}
+    by_para = paragraph_text_widths(doc)
+    out: dict[etree._Element, int] = {}
+    for child in body:
+        if not isinstance(child.tag, str) or child.tag == w("sectPr"):
+            continue
+        first = child if child.tag == w("p") else next(child.iter(w("p")), None)
+        out[child] = by_para.get(first, 9972) if first is not None else 9972
+    return out
+
+
+def _still_wide(doc: etree._Element, widths: dict[etree._Element, int]) -> list[Finding]:
+    """After fitting: what is still wider than the text (anchored pictures, shapes, tables
+    with no room left); flagged for a person, never changed."""
+    body = doc.find(w("body"))
+    if body is None:
+        return []
+    tables = pictures = 0
+    for child in body:
+        if not isinstance(child.tag, str):
+            continue
+        avail = widths.get(child, 9972)
+        if child.tag == w("tbl"):
+            width, ind = fit_mod.table_width(child)
+            tables += width + ind > avail + fit_mod.TOLERANCE
+        for ext in child.iter(f"{{{fit_mod.WP}}}extent"):
+            try:
+                cx = int(ext.get("cx") or 0)
+            except ValueError:
+                cx = 0
+            pictures += cx > (avail + fit_mod.TOLERANCE) * EMU_PER_TWIP
+    out: list[Finding] = []
+    if tables:
+        out.append(Finding("TABLE_WIDER_THAN_TEXT", "warning",
+                           "A table is still wider than the text width (it could not be narrowed "
+                           "safely); check it in Word.", tables))
+    if pictures:
+        out.append(Finding("IMAGE_WIDER_THAN_TEXT", "warning",
+                           "A floating picture or shape is wider than the text width; it was not "
+                           "resized. Check it in Word.", pictures))
+    return out
+
+
 def _marks(doc: etree._Element, styles: etree._Element | None, changes: Counter[str]) -> bool:
     dirty = False
     for p, tw in paragraph_text_widths(doc).items():
@@ -483,7 +554,10 @@ def apply_layout(pkg: DocxPackage, profile: Profile, meta: LayoutMeta | None = N
     math = profile.layout_rule("math")
     marks = profile.layout_rule("marks")
     keep = profile.layout_rule("keep")
-    if not (page or header or cleanup or math or marks or keep):
+    mcq = profile.layout_rule("mcq")
+    fit = profile.layout_rule("fit")
+    answers = profile.layout_rule("answer_lines")
+    if not (page or header or cleanup or math or marks or keep or mcq or fit or answers):
         return LayoutResult(pkg)
     changes: Counter[str] = Counter()
     findings: list[Finding] = []
@@ -494,18 +568,54 @@ def apply_layout(pkg: DocxPackage, profile: Profile, meta: LayoutMeta | None = N
     if isinstance(math, MathRule):
         dirty |= _math(parsed, math, changes, findings)
     doc = parsed["word/document.xml"]
-    if isinstance(page, PageSetupRule) and _page(doc, page, changes, findings):
+    styles = (parse_xml(pkg.parts["word/styles.xml"], "word/styles.xml")
+              if "word/styles.xml" in pkg.parts else None)
+    numbering = (parse_xml(pkg.parts["word/numbering.xml"], "word/numbering.xml")
+                 if "word/numbering.xml" in pkg.parts else None)
+    if isinstance(page, PageSetupRule) and _page(doc, page, changes, findings,
+                                                 report_wide=not isinstance(fit, FitRule)):
         dirty.add("word/document.xml")
-    if isinstance(marks, MarksRule):
-        styles = (parse_xml(pkg.parts["word/styles.xml"], "word/styles.xml")
-                  if "word/styles.xml" in pkg.parts else None)
-        if _marks(doc, styles, changes):
+    if isinstance(marks, MarksRule) and _marks(doc, styles, changes):
+        dirty.add("word/document.xml")
+    if isinstance(mcq, McqRule):
+        n = sum(1 for p in mcq_mod.candidates(doc) if mcq_mod.apply(p))
+        if n:
+            changes["mcq.options_one_per_line"] += n
+            findings.append(Finding("MCQ_OPTIONS_ONE_PER_LINE", "info",
+                                    "Multiple-choice options typed on one line now start on "
+                                    "their own lines (wording and labels unchanged).", n))
+            dirty.add("word/document.xml")
+    if isinstance(fit, FitRule):
+        widths = child_text_widths(doc)
+        kids = answer_mod.body_children(doc)
+        tables, pictures = fit_mod.apply(doc, lambda i: widths.get(kids[i], 9972))
+        if tables or pictures:
+            changes["fit.tables"] += tables
+            changes["fit.pictures"] += pictures
+            findings.append(Finding("WIDE_CONTENT_FITTED", "info",
+                                    f"{tables} table(s) and {pictures} picture(s) were narrowed "
+                                    "to fit the page width (proportions kept).", tables + pictures))
+            dirty.add("word/document.xml")
+        findings.extend(_still_wide(doc, widths))
+    if isinstance(answers, AnswerLinesRule):
+        font, size = answer_mod.body_font(profile.enabled_rules())
+        widths = child_text_widths(doc)
+        blocks, removed_paras = answer_mod.apply(doc, answers, widths, font, size)
+        if blocks:
+            changes["answer_lines.blocks"] += blocks
+            changes["answer_lines.paragraphs_replaced"] += removed_paras
+            findings.append(Finding("ANSWER_LINES_DRAWN", "info",
+                                    "Answer lines typed under questions were redrawn as dotted "
+                                    "lines counted from the marks (1 mark: 2 lines, 2 marks: 3, "
+                                    "3 marks: 4).", blocks))
             dirty.add("word/document.xml")
     if isinstance(keep, KeepRule):
-        n = keep_mod.apply(doc)
+        n = keep_mod.apply(doc, numbering, mcq=isinstance(mcq, McqRule))
         if n:
             changes["keep.question_lines"] += n
             dirty.add("word/document.xml")
+    if isinstance(page, PageSetupRule):
+        findings.extend(blank_gap_findings(doc, styles))
     parts = dict(pkg.parts)
     order = list(pkg.order)
     removed: list[str] = []
@@ -531,6 +641,8 @@ __all__ = [
     "LayoutResult",
     "apply_layout",
     "build_header_xml",
+    "child_text_widths",
+    "complex_target",
     "header_static_text",
     "is_landscape",
     "section_props",

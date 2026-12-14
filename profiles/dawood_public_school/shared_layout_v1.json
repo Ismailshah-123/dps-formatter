@@ -51,7 +51,8 @@
       "remove_highlight": true,
       "remove_run_shading": true,
       "black_text": true,
-      "line_rule_auto": true
+      "line_rule_auto": true,
+      "complex_script": true
     },
     "math": {
       "status": "confirmed",
@@ -68,6 +69,11 @@
       "status": "confirmed",
       "enabled": true,
       "source": "Both owner rule books: a question line is never alone at the bottom of a page (keep-with-next)"
+    },
+    "fit": {
+      "status": "confirmed",
+      "enabled": true,
+      "source": "Owner 2026-12-14: wide tables and pictures fit the page (scaled, proportions kept)"
     }
   }
 }

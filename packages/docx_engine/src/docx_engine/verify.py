@@ -12,10 +12,11 @@ Checks (all must pass for a ready output):
   I7 deterministic: same inputs -> same bytes
   S1 scope integrity: runs/marks that must not be touched are byte-canonical identical
   C1 conformance: every targeted run/mark carries the profile's font/size explicitly
-  L1-L7 (only when the profile has confirmed layout rules): page setup, single header,
-  header text, LastPage bookmark, line rules, cleanup, package relationships
-  (see verify_layout). Content checks then run on views from which exactly the
-  allowlisted layout markup is removed.
+  L1-L13 (only when the profile has confirmed layout rules): page setup, single header,
+  header text, LastPage bookmark, line rules, cleanup, package relationships, equation
+  size, marks, keep-together, answer lines, MCQ options, fitted tables/pictures
+  (see verify_layout). Content checks then run on ALIGNED views from which exactly the
+  allowlisted layout markup is removed (answer blocks become one placeholder each side).
 
 Security: reports contain counts, block IDs (xpaths) and hashes only -- never text.
 Wording: statuses say "automated content checks passed", never "100% unchanged".
@@ -34,13 +35,19 @@ from lxml import etree
 from .blocks import block_scope, extract_blocks, paragraph_index, parse_content_parts
 from .formatter import format_package, plan_paragraph, rpr_of
 from .inventory import Finding, structural_inventory
+from .layout import complex_target
 from .ooxml import M, w
 from .package import DocxPackage
 from .profile import Profile
 from .verify_layout import (
     HF_REL_SHORT,
+    PLACEHOLDER,
+    align,
+    align_views,
     canonicalise_marks,
+    cleaned_rpr,
     diff_parts,
+    fit_plan,
     layout_checks,
     marks_key,
     normalise_cleanup,
@@ -200,13 +207,18 @@ def verify(
 
     src_parsed_full = parse_content_parts(source)
     out_parsed_full = parse_content_parts(output)
+    al = None
+    key = marks_key(diff, strip_font, strip_size)
     if diff.active:
         src_parsed = strip_layout(src_parsed_full, diff, set(diff.removed), is_output=False)
         out_parsed = strip_layout(out_parsed_full, diff, set(diff.added), is_output=True)
         normalise_math(src_parsed, diff)  # equation sizes only; structure still compared
         normalise_math(out_parsed, diff)
-        canonicalise_marks(src_parsed, out_parsed, diff, marks_key(diff, strip_font, strip_size))
-        strip_keep(src_parsed, out_parsed, diff, source)
+        sdoc, odoc = src_parsed_full.get("word/document.xml"), out_parsed_full.get("word/document.xml")
+        al = align(sdoc, odoc, diff)
+        align_views(src_parsed, out_parsed, al, diff, key, fit_plan(al, sdoc, odoc, diff))
+        canonicalise_marks(src_parsed, out_parsed, diff, key)
+        strip_keep(src_parsed, out_parsed, diff, output)
     else:
         src_parsed, out_parsed = src_parsed_full, out_parsed_full
     src_blocks = extract_blocks(src_parsed)
@@ -287,6 +299,8 @@ def verify(
         if op is None:
             s1_bad.append(block_id)
             continue
+        if sp.get(PLACEHOLDER) and op.get(PLACEHOLDER):
+            continue  # an answer block: checked by L11
         part = block_id.split("#", 1)[0]
         scope = block_scope(sp, part)
         role = role_map.get(block_id, "unclassified")
@@ -294,8 +308,13 @@ def verify(
         if len(st) != len(ot):
             s1_bad.append(block_id)
             continue
+        crule = diff.cleanup
         for a, b in zip(st, ot, strict=True):
-            if a.props is None:
+            if a.props is None and crule is not None and crule.complex_script and complex_target(a):
+                # Urdu/right-to-left run: only highlight/shading/colour may have gone
+                if cleaned_rpr(rpr_of(a), crule) != cleaned_rpr(rpr_of(b), crule):
+                    s1_bad.append(block_id)
+            elif a.props is None:
                 if _c14n(rpr_of(a)) != _c14n(rpr_of(b)):
                     s1_bad.append(block_id)
             else:
@@ -309,7 +328,8 @@ def verify(
                         + (f"; first failures: {_fmt_ids(sorted(set(c1_bad)))}" if c1_bad else "")))
 
     if diff.active:
-        checks += layout_checks(source, output, profile, out_parsed_full, diff, meta, Check)
+        checks += layout_checks(source, output, profile, out_parsed_full, diff, meta, Check,
+                                al, src_parsed_full, key)
 
     findings = findings or []
     if any(not c.passed for c in checks):

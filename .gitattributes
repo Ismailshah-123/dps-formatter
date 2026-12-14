@@ -1,0 +1,5 @@
+# Keep every text file with LF line endings (Docker images and shell scripts need them).
+* text=auto eol=lf
+*.docx binary
+*.png binary
+*.jpg binary

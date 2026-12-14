@@ -15,6 +15,12 @@ Word can always honour them), and never to a picture taller than 4.5 in, so the 
 never leave half a page empty (owner 2026-12-14). Questions themselves still flow across
 pages; only a lone question line is prevented. Lines that end with marks such as ``[2]`` also count as
 starts. Table cells and text boxes are left alone.
+Urdu papers: "sawal 1" / "sawal number 1" / "1" + Urdu full stop are level 0 and the letter
+labels "(alif)", "(be)" ... (in Urdu script) are level 1.
+Answer lines drawn by answer_lines.py are not blank space: a question stays glued to them and
+they are never glued onward. MCQ (engine 0.3.0, when the MCQ rule is on): an option group
+(mcq.groups: "(a) ..", "(b) .." lines or a lettered Word list, 2-6 options) is glued
+together and to the line before it, so a question never splits from its options.
 Used by: layout (apply), verify_layout (view + L10).
 """
 from __future__ import annotations
@@ -23,14 +29,23 @@ import re
 
 from lxml import etree
 
+from . import mcq as mcq_mod
+from .answer_lines import is_answer_paragraph
 from .marks import MARKS_RE
 from .ooxml import PPR_ORDER, insert_ordered, w
 
 _ROMAN = r"(?:i{1,3}|iv|v|vi{1,3}|ix|x)"
+_UR_Q = "\u0633\u0648\u0627\u0644"            # "sawal" (question)
+_UR_NO = "\u0646\u0645\u0628\u0631"           # "number"
+_UR_STOP = "\u06d4"                          # Urdu full stop
+_UR_PART = "(?:\u0627\u0644\u0641|\u0628|\u062c|\u062f|\u06c1|\u0648|\u0632)"  # alif, be, jeem, daal ...
+MAX_OPTION_GROUP = 6
 LEVELS = (
     (0, re.compile(r"^\s*(?:Q(?:uestion)?\s*\.?\s*\d{1,2}\s*[.):]?|\d{1,2}\s*[.)])(?:\s|$)", re.I)),
+    (0, re.compile(rf"^\s*(?:{_UR_Q}\s*(?:{_UR_NO}\s*)?[:.]?\s*\d{{1,2}}\s*[.):{_UR_STOP}]?|\d{{1,2}}\s*{_UR_STOP})(?:\s|$)")),
     (2, re.compile(rf"^\s*(?:\(\s*{_ROMAN}\s*\)|{_ROMAN}\s*[.)])(?:\s|$)")),
     (1, re.compile(r"^\s*(?:\(\s*[a-h]\s*\)|[a-h]\s*[.)])(?:\s|$)")),
+    (1, re.compile(rf"^\s*(?:\(\s*{_UR_PART}\s*\)|{_UR_PART}\s*[{_UR_STOP})])(?:\s|$)")),
 )
 
 
@@ -88,12 +103,15 @@ def _tall_picture(block: etree._Element) -> bool:
 
 
 def _blank(p: etree._Element) -> bool:
+    if is_answer_paragraph(p):
+        return False  # dotted answer lines are content, not spare space
     return (not _text(p).strip() and p.find(f".//{w('drawing')}") is None
             and p.find(f".//{w('pict')}") is None and p.find(f".//{w('object')}") is None
             and p.find(f"{w('pPr')}/{w('sectPr')}") is None)
 
 
-def plan(doc: etree._Element) -> dict[etree._Element, tuple[bool, bool]]:
+def plan(doc: etree._Element, numbering: etree._Element | None = None,
+         mcq: bool = False) -> dict[etree._Element, tuple[bool, bool]]:
     """{paragraph: (keepNext, is_start)} for top-level body paragraphs.
 
     A question/part start is glued to the next paragraph unless that starts a sibling or
@@ -126,13 +144,43 @@ def plan(doc: etree._Element) -> dict[etree._Element, tuple[bool, bool]]:
                    and paras[j].getnext() is paras[j + 1] and paras[j] not in out):
                 out[paras[j]] = (True, False)
                 j += 1
+    if mcq:
+        _glue_option_groups(paras, out, numbering)
     return out
 
 
-def apply(doc: etree._Element) -> int:
+def _glue_option_groups(paras: list[etree._Element], out: dict[etree._Element, tuple[bool, bool]],
+                        numbering: etree._Element | None) -> None:
+    """Glue each option group together and to the paragraph before it (in place)."""
+    letters = mcq_mod.letter_lists(numbering)
+    groups = [(i, j) for i, j in mcq_mod.groups(paras, _text, letters)
+              if j - i + 1 <= MAX_OPTION_GROUP]
+    ends = {j for _, j in groups}
+    for i, j in groups:
+        if any(_tall_picture(paras[k]) for k in range(i, j + 1)):
+            continue
+        for k in range(i, j):
+            out[paras[k]] = (True, out.get(paras[k], (False, False))[1])
+        # the stem: the paragraph straight before the group (over at most two blank lines)
+        k = i - 1
+        chain = []
+        while k >= 0 and paras[k].getnext() is paras[k + 1]:
+            chain.append(paras[k])
+            if not _blank(paras[k]) or len(chain) > 2:
+                break
+            k -= 1
+        if not chain or _blank(chain[-1]) or k in ends or _tall_picture(chain[-1]) \
+                or chain[-1].find(f"{w('pPr')}/{w('sectPr')}") is not None \
+                or chain[-1].find(f".//{w('txbxContent')}") is not None:
+            continue
+        for q in chain:
+            out[q] = (True, out.get(q, (False, False))[1])
+
+
+def apply(doc: etree._Element, numbering: etree._Element | None = None, mcq: bool = False) -> int:
     """Write keepNext/keepLines per ``plan``. Returns the number of paragraphs changed."""
     changed = 0
-    for p, (glue, is_start) in plan(doc).items():
+    for p, (glue, is_start) in plan(doc, numbering, mcq).items():
         before = etree.tostring(p.find(w("pPr"))) if p.find(w("pPr")) is not None else b""
         ppr = p.find(w("pPr"))
         if ppr is None:
