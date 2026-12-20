@@ -27,11 +27,14 @@ from apps.api.app.jobs.profile_validation import MAX_PROCESSING_ATTEMPTS, profil
 from apps.api.app.jobs.service import transition_job
 from apps.api.app.notifications import notify, release_reviewers
 from apps.api.app.storage.backend import configured_storage
+from apps.worker_docx.heartbeat import JOB_TIMEOUT_SECONDS
 
 _profile_for_job = profile_for_job
 
 
-LEASE_SECONDS = 30 * 60
+# Twice the hard time limit of one paper (heartbeat.job_time_limit), so a live worker never
+# loses its lease and a paper from a crashed worker is reported after minutes, not half an hour.
+LEASE_SECONDS = 2 * JOB_TIMEOUT_SECONDS
 log = logging.getLogger("worker.process_job")
 
 

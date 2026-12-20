@@ -402,10 +402,14 @@ def retry_failed_job(job_id: uuid.UUID, request: Request,
     if not is_org_admin(principal):
         raise AppError(403, "FORBIDDEN", "Only organisation administrators can retry failed jobs")
     from ...jobs.recovery import operator_retry_failed_job
+    from .uploads import fast_publish
 
     try:
-        return operator_retry_failed_job(request.app.state.engine, request.app.state.settings,
-                                         principal.tenant_id, job_id, principal.user_id)
+        result = operator_retry_failed_job(request.app.state.engine, request.app.state.settings,
+                                           principal.tenant_id, job_id, principal.user_id)
+        # Committed above. Publish now instead of waiting for the worker's next relay round.
+        fast_publish(request.app.state.settings, request.app.state.engine, principal.tenant_id, job_id)
+        return result
     except LookupError:
         raise AppError(404, "NOT_FOUND", "Job not found") from None
     except ValueError as exc:

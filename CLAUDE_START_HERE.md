@@ -2,9 +2,9 @@
 
 This is the entry point for continuing the existing product. Do not rebuild from scratch.
 
-**Latest state (2026-12-15): read `docs/MILESTONE5_REPORT_2026-12-15.md` first** (engine 0.3.0,
-test commands and results, open questions, remaining issues). Code:
-https://github.com/Ismailshah-123/dps-formatter (branch `milestone-5`).
+**Latest state (2026-12-20): read `docs/MILESTONE6_REPORT_2026-12-20.md` first** (reliability and
+the 10-user release gate), then `docs/MILESTONE5_REPORT_2026-12-15.md` (engine 0.3.0, formatting).
+Code: https://github.com/Ismailshah-123/dps-formatter (branch `milestone-6`).
 
 ## Understand the product first
 Read `docs/PRODUCT_DEFINITION_AND_NON_NEGOTIABLES.md`. This defines the product, user journey and safety boundaries.

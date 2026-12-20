@@ -5,23 +5,28 @@ The test plan focuses on content invariance, deterministic formatting, package s
 
 ## Detailed Summary
 
-### Local fast suite
+### Automated tests
 
-Run from the repository root:
+Everything at once (about 25 seconds: independent parts run at the same time, nothing is left out):
 
-```powershell
-python -m pytest tests/unit tests/security -q
+```
+python scripts/run_tests.py --frontend --require-pg
 ```
 
-This suite covers profile schema validation, DOCX package validation, deterministic formatting, role-scoped rules, content-preservation verification, intake validation, worker boundaries, and content-free reports.
+It needs the throw-away PostgreSQL test server on port 5433 (`docker start exam-test-pg`; roles and
+database as in `.github/workflows/ci.yml`). Without `--require-pg` the PostgreSQL tests are
+reported as skipped when the server is not running. Three tests need Linux or LibreOffice and are
+skipped on Windows; run them in containers with `sh scripts/render_check.sh test`.
 
-### Full suite and PostgreSQL
+A single part, for example the engine: `python -m pytest tests/unit -k engine -q`.
 
-```powershell
-python -m pytest -q
-```
+### Live stack
 
-The tenancy tests require a PostgreSQL server and the `TEST_DATABASE_URL` / `TEST_ADMIN_DATABASE_URL` settings documented in the tenancy test configuration. A failed database setup is an environment blocker, not a passing isolation test. Use the provided Compose configuration and `scripts/pg_test_up.sh` in a suitable Docker environment, then record the exact command and result.
+| Command | What it proves |
+|---|---|
+| `python scripts/e2e_stack.py --token ... --email-domain dps.edu.pk` | Upload to download on the running stack, release approval, layout profile |
+| `node scripts/browser_e2e.mjs ...` | The same through the pages staff use, in a real browser |
+| `python scripts/release_gate.py --email-domain dps.edu.pk` | Ten users, restarts, crashes and outages (`10_USER_RELEASE_GATE.md`) |
 
 ### Required security/release gates
 

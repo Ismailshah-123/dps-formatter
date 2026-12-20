@@ -635,3 +635,69 @@ def test_school_email_domain_gate(world, app):
     finally:
         app.state.settings = original
     assert login(TestClient(app), "school-a", "auditor@a.example").status_code == 200
+
+
+def _db(pg, tenant: str):
+    from apps.api.app.db.session import tenant_session
+
+    return tenant_session(pg, uuid.UUID(tenant))
+
+
+def test_stranded_paper_is_requeued_then_failed_with_a_notice(world, pg):
+    """Redis lost the message after it was published: the paper must not wait for ever."""
+    from apps.worker_docx.queueing import (
+        MAX_OUTBOX_ATTEMPTS,
+        publish_tenant_outbox,
+        requeue_stranded,
+    )
+
+    class FakeRedis:
+        sent = 0
+
+        def xadd(self, _stream, _fields):
+            self.sent += 1
+
+    teacher, tenant = world["teacher"], uuid.UUID(world["tenant"])
+    job_id = upload(teacher, name="Stranded.docx").json()["job_id"]
+    fake = FakeRedis()
+    publish_tenant_outbox(pg, fake, tenant)
+    assert requeue_stranded(pg, tenant) == 0  # published just now: still on its way
+    soon = datetime.now(UTC) + timedelta(minutes=11)
+    assert requeue_stranded(pg, tenant, now=soon) >= 1
+    before = fake.sent
+    assert publish_tenant_outbox(pg, fake, tenant) == fake.sent - before >= 1
+    with _db(pg, world["tenant"]) as db:
+        db.execute(text("UPDATE queue_outbox SET attempts = :n WHERE job_id = :j"),
+                   {"n": MAX_OUTBOX_ATTEMPTS, "j": job_id})
+    requeue_stranded(pg, tenant, now=soon + timedelta(minutes=11))
+    job = teacher.get(f"/api/v1/jobs/{job_id}").json()
+    assert job["status"] == "failed" and job["report"]["reason_code"] == "QUEUE_DELIVERY_FAILED"
+    notes = teacher.get("/api/v1/notifications").json()["items"]
+    assert [n["kind"] for n in notes if n["job_id"] == job_id] == ["job.failed"]
+    # An administrator can still retry it: the newest outbox row counts, not the used-up one.
+    assert world["owner"].post(f"/api/v1/jobs/{job_id}/retry", headers=csrf(world["owner"])).status_code == 202
+    requeue_stranded(pg, tenant, now=soon + timedelta(minutes=11))
+    assert teacher.get(f"/api/v1/jobs/{job_id}").json()["status"] == "uploaded"
+
+
+def test_paper_from_a_crashed_worker_fails_with_a_notice(world, pg):
+    from apps.worker_docx.leases import recover_stale_leases
+
+    teacher = world["teacher"]
+    job_id = upload(teacher, name="Crashed worker.docx").json()["job_id"]
+    with _db(pg, world["tenant"]) as db:
+        db.execute(text("UPDATE jobs SET status = 'formatting', processing_lease_owner = 'gone', "
+                        "processing_lease_expires_at = now() - interval '1 second' WHERE id = :j"),
+                   {"j": job_id})
+    assert recover_stale_leases(pg, uuid.UUID(world["tenant"])) == 1
+    job = teacher.get(f"/api/v1/jobs/{job_id}").json()
+    assert job["status"] == "failed" and job["report"]["reason_code"] == "STALE_LEASE_EXPIRED"
+    notes = teacher.get("/api/v1/notifications").json()["items"]
+    assert [n["kind"] for n in notes if n["job_id"] == job_id] == ["job.failed"]
+
+
+def test_readiness_reports_database_queue_and_worker(world):
+    ready = world["teacher"].get("/health/ready")
+    assert ready.status_code == 200  # uploads are still accepted and wait in the outbox
+    assert ready.json()["status"] == "degraded" and ready.json()["database"] == "up"
+    assert ready.json()["queue"] == ready.json()["worker"] == "down"  # no Redis in this test

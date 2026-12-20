@@ -1,8 +1,12 @@
 """Liveness/readiness and public meta. No tenant data, no secrets.
 
 /health/live   process is up
-/health/ready  503 unless PostgreSQL answers; also reports Redis queue and ClamAV scanner
-               reachability ("degraded" when either is down: uploads then fail closed)
+/health/ready  503 unless PostgreSQL answers; also reports the Redis queue, the ClamAV scanner
+               and the formatting worker ("degraded" when any is down). Without the scanner
+               uploads are refused; without the queue or worker they wait and are formatted
+               later. The worker counts as up while its heartbeat key in Redis has not expired.
+               Both side probes together take at most PROBE_SECONDS: this route is also the
+               API's container healthcheck, and the web container waits for it.
 /api/v1/meta   product, API and engine versions
 """
 from __future__ import annotations
@@ -12,8 +16,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from ...core.bounded import Bounded
+
 router = APIRouter()
 API_VERSION = "0.1.0"
+PROBE_SECONDS = 1.5
+_probes = Bounded("probe", workers=4)
+WORKER_HEARTBEAT_KEY = "examformatter:worker:heartbeat"  # written by apps/worker_docx/heartbeat.py
 
 
 @router.get("/health/live")
@@ -32,20 +41,24 @@ def ready(request: Request) -> JSONResponse:
     except Exception:
         return JSONResponse({"status": "unavailable", "database": "down"}, status_code=503)
     settings = request.app.state.settings
-    queue = _probe_redis(settings.redis_url)
-    scanner = _probe_clamav(settings.clamav_host, settings.clamav_port)
-    status = "ok" if queue == "up" and scanner == "up" else "degraded"
-    return JSONResponse({"status": status, "database": "up", "queue": queue, "scanner": scanner})
+    side = _probes.start(PROBE_SECONDS, lambda: _probe_queue(settings.redis_url), ("down", "down"))
+    scan = _probes.start(PROBE_SECONDS, lambda: _probe_clamav(settings.clamav_host, settings.clamav_port),
+                         "down")
+    (queue, worker), scanner = side(), scan()
+    status = "ok" if queue == worker == scanner == "up" else "degraded"
+    return JSONResponse({"status": status, "database": "up", "queue": queue, "scanner": scanner,
+                         "worker": worker})
 
 
-def _probe_redis(url: str) -> str:
+def _probe_queue(url: str) -> tuple[str, str]:
+    """(queue, worker): does Redis answer, and is there a current worker heartbeat?"""
     try:
         import redis
 
-        redis.Redis.from_url(url, socket_connect_timeout=1, socket_timeout=1).ping()
-        return "up"
+        with redis.Redis.from_url(url, socket_connect_timeout=1, socket_timeout=1) as client:
+            return "up", "up" if client.exists(WORKER_HEARTBEAT_KEY) else "down"
     except Exception:
-        return "down"
+        return "down", "down"
 
 
 def _probe_clamav(host: str, port: int) -> str:

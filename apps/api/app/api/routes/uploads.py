@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ...auth.access import UPLOADERS, can_use_centre, has_any
 from ...auth.dependencies import Principal, require_csrf
+from ...core.bounded import Bounded
 from ...core.errors import AppError
 from ...db.models import Centre, Job, ProfileVersion, QueueOutbox, Tenant
 from ...db.session import append_audit, tenant_session
@@ -163,16 +164,26 @@ def _accept_upload(settings: object, engine: object, principal: Principal, filen
         if object_key:
             storage.delete(principal.tenant_id, object_key)
         raise AppError(503, "UPLOAD_PERSIST_FAILED", "Upload could not be safely saved; no job was created") from None
-    queue_status = _fast_publish(settings, engine, principal.tenant_id, uuid.UUID(job_id))
+    queue_status = fast_publish(settings, engine, principal.tenant_id, uuid.UUID(job_id))
     return {"job_id": job_id, "status": "uploaded", "queue_status": queue_status,
             "filename": result.safe_filename, "sha256": result.sha256,
             "scanner_status": result.scanner_status, "centre_id": str(centre) if centre else None,
             "message": "Upload accepted. Formatting and verification will run automatically"}
 
 
-def _fast_publish(settings: object, engine: object, tenant_id: uuid.UUID, job_id: uuid.UUID) -> str:
-    """Publish after the durable commit. If Redis is down, the outbox row stays pending and the
-    worker's relay publishes it later; queue payload contains IDs only."""
+PUBLISH_SECONDS = 2.0
+_publisher = Bounded("publish", workers=8)
+
+
+def fast_publish(settings: object, engine: object, tenant_id: uuid.UUID, job_id: uuid.UUID) -> str:
+    """Publish after the durable commit (upload, operator retry), waiting two seconds at most.
+    If Redis is down, the outbox row stays pending and the worker's relay publishes it later;
+    publishing twice is harmless (the worker claims a paper once). Payload: ids only."""
+    return _publisher.run(PUBLISH_SECONDS, lambda: _publish_now(settings, engine, tenant_id, job_id),
+                          "pending_dispatch")
+
+
+def _publish_now(settings: object, engine: object, tenant_id: uuid.UUID, job_id: uuid.UUID) -> str:
     try:
         import redis
         from sqlalchemy import func, select
@@ -183,7 +194,8 @@ def _fast_publish(settings: object, engine: object, tenant_id: uuid.UUID, job_id
         with tenant_session(engine, tenant_id) as db:  # type: ignore[arg-type]
             outbox = db.scalar(select(QueueOutbox).where(
                 QueueOutbox.tenant_id == tenant_id, QueueOutbox.job_id == job_id,
-                QueueOutbox.published_at.is_(None)).with_for_update())
+                QueueOutbox.published_at.is_(None))
+                .order_by(QueueOutbox.created_at.desc()).limit(1).with_for_update())
             if outbox:
                 outbox.published_at = func.now()
                 outbox.attempts += 1

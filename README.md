@@ -28,7 +28,7 @@ The controlling specification confirms **Calibri, 12 pt** for the first design-p
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
-python -m pytest tests/unit tests/security -q
+python scripts/run_tests.py              # all Python checks in parallel; see docs/TEST_PLAN.md
 ```
 
 The tenancy suite requires PostgreSQL, the configured test roles/database, and the psycopg driver. Copy `.env.example` to `.env`, set unique secrets, then use `docker compose up --build` to start services and apply migrations automatically. The PostgreSQL tenancy suite uses the separate `exam_test` database; see `docs/DAY29_BACKEND_INTEGRATION.md` and `infra/postgres/init-roles.sh`. do not treat database-dependent tests as passed if they could not run.
@@ -103,7 +103,7 @@ Do not use this checkpoint as a production service. Do not expose it publicly or
 - Batch creation is available at `POST /api/v1/batches`; content-free job status/report metadata is available at `GET /api/v1/jobs/{job_id}`.
 - `apps/api/app/jobs/state_machine.py` defines the legal processing transitions, and `apps/api/app/jobs/service.py` provides the audited tenant-scoped transition adapter for trusted worker code.
 - Owner-supplied reference papers are kept outside shared release ZIPs and should remain private local reference only. They are not test fixtures and must not be sent to an AI provider or committed to a public repository.
-- Current test checkpoint: `python -m pytest tests/unit tests/security -q` — 102 passed. PostgreSQL-backed integration and queue-driven end-to-end processing remain unverified/incomplete.
+- Current test results: see the newest `docs/MILESTONE*_REPORT_*.md`.
 - Next: implement the Day 5 AI gateway under `docs/CONTINUATION_PROMPT_DAY5.md`.
 
 

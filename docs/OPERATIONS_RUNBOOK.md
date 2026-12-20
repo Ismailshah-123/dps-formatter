@@ -43,8 +43,22 @@ and administrators copy invitation links by hand.
    person; there is no e-mail sending yet.
 
 ## 3. Daily operation
-* Readiness: `/health/ready` reports `degraded` if Redis or ClamAV is down. Uploads are refused
-  (fail closed) while the scanner is down.
+* Readiness: `/health/ready` shows `database`, `queue`, `scanner` and `worker`, each `up` or
+  `down`; the status is `degraded` if any side service is down. It answers within two seconds
+  even then.
+
+  | Down | What staff notice | What to do |
+  |---|---|---|
+  | `scanner` | Uploads are refused | `docker compose up -d clamav`; it needs about half a minute |
+  | `queue` | Uploads are accepted and wait | `docker compose up -d redis`; the papers then finish by themselves |
+  | `worker` | Uploads are accepted and wait | `docker compose ps worker-docx`, then `docker compose restart worker-docx` |
+
+* `docker compose ps` shows the worker as `unhealthy` when its loop has stopped or it cannot reach
+  Redis for about a minute. Stopping it (`docker compose stop`) lets the paper in progress finish.
+* One paper may take at most `EXAM_JOB_TIMEOUT_SECONDS` (default 300). After that the worker
+  restarts itself and continues with the other papers.
+* A paper that could not be finished is marked failed and its uploader gets a notice. An
+  administrator can press Retry on the paper page (three attempts in total).
 * Papers expire after the organisation retention period (Settings, default 168 h); the worker
   deletes original and formatted files and marks the job expired.
 * Logs are JSON on stdout (`docker compose logs api worker-docx`); they contain ids and codes,
@@ -65,4 +79,5 @@ and administrators copy invitation links by hand.
 
 ## 5. Upgrades
 `docker compose build && docker compose up -d`. The `migrate` service runs Alembic before the API
-starts. Take a backup first.
+starts. Take a backup first. Papers being formatted finish before the worker stops, and signed-in
+staff stay signed in. Before a release, run `scripts/release_gate.py` (`10_USER_RELEASE_GATE.md`).

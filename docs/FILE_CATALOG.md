@@ -246,10 +246,24 @@ The remaining files under `docs/` are project specifications, decisions, handove
 | apps/api/app/storage/* | Encrypted local storage backend (AES-GCM per tenant; restored 2026-12-14) |
 | tests/unit/test_engine_step3.py | Engine 0.3.0 rules and checks L11-L13, Urdu, blank-page warning (synthetic only) |
 | infra/render/Dockerfile | QA-only image: LibreOffice + poppler + Calibri/Cambria-compatible and Noto fonts to render .docx -> PDF -> PNG; not part of the product |
-| scripts/render_check.sh | Builds the render image; `render <dir> <file.docx>` (no network) or `test` (runs the renderer-dependent pytest) |
+| scripts/render_check.sh | Builds the render image; `render <dir> <file.docx>` (no network) or `test` (runs the tests Windows has to skip) |
 | docs/MILESTONE5_REPORT_2026-12-15.md | Milestone 5: exact commands and results, methods chosen, open questions, remaining issues |
 | tests/unit/test_report_catalogue.py | Every DPS template x synthetic paper: the real engine report passes the API's strict report projection, and every check id / finding code has a fixed API title or explanation |
 | .gitattributes | LF line endings for every text file |
 | frontend/src/pages/Releases.tsx, Account.tsx | Release queue; My account |
 | docker-compose.https.yml, infra/tls/*, scripts/make_selfsigned_cert.sh | HTTPS front door |
 | tests/unit/test_mailer.py; new tests in test_api_pg.py and test_access_matrix.py | Milestone 2 tests |
+
+## Added or rewritten in milestone 6 (2026-12-20)
+| File | Purpose |
+|---|---|
+| apps/worker_docx/heartbeat.py | Worker heartbeat (file for the container healthcheck, Redis key for `/health/ready`) and the hard time limit of one paper |
+| apps/worker_docx/consumer.py | Worker loop: reconnects after a Redis outage, finishes the current paper on stop, renews the heartbeat |
+| apps/worker_docx/queueing.py | Outbox relay plus `requeue_stranded`: papers whose queue message was lost are queued again, or failed with a notice |
+| apps/api/app/core/bounded.py | Time limit for calls to side services, name lookup included |
+| apps/api/app/api/routes/health.py | Readiness with worker state; answers in time while side services are down |
+| frontend/nginx.conf, infra/tls/nginx-tls.conf | Look the next container up again after an upgrade replaced it |
+| scripts/run_tests.py | Every check at the same time in independent parts (one test database per API part) |
+| scripts/release_gate.py | The 10-user release gate on a disposable stack: load, isolation, roles, restarts, crashes, outages |
+| tests/unit/test_worker_heartbeat.py, test_bounded.py; new tests in test_queue_consumer.py, test_processing_leases.py, test_api_pg.py | Milestone 6 tests |
+| docs/MILESTONE6_REPORT_2026-12-20.md | Milestone 6: defects found, exact commands and results, open questions |

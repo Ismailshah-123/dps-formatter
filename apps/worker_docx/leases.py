@@ -15,6 +15,7 @@ from sqlalchemy.engine import Engine
 from apps.api.app.db.models import Job
 from apps.api.app.db.session import append_audit, tenant_session
 from apps.api.app.jobs.service import transition_job
+from apps.api.app.notifications import notify
 
 PROCESSING_STATES = ("scanning", "inspecting", "analyzing", "formatting", "validating")
 TERMINAL_STATES = {"complete", "needs_manual_review", "failed", "expired", "deleted"}
@@ -53,5 +54,6 @@ def recover_stale_leases(engine: Engine, tenant_id: uuid.UUID, *, limit: int = 5
             # Explicit reconciliation must delete it before an operator retry is permitted.
             append_audit(db, tenant_id, "job.stale_lease_recovered", None, "job", str(job.id),
                          {"reason_code": "STALE_LEASE_EXPIRED", "attempt": job.processing_attempts})
+            notify(db, job, "job.failed")  # the uploader must not wait for a paper that stopped
             recovered += 1
     return recovered

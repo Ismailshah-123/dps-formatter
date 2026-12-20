@@ -52,6 +52,8 @@ def test_stale_recovery_fails_closed_and_clears_lease(monkeypatch):
     monkeypatch.setattr(leases, "tenant_session", fake_tenant_session)
     monkeypatch.setattr(leases, "transition_job", fake_transition)
     monkeypatch.setattr(leases, "append_audit", lambda *args, **kwargs: audit.append((args, kwargs)))
+    notices = []
+    monkeypatch.setattr(leases, "notify", lambda _db, noted, kind: notices.append((noted.id, kind)))
 
     assert leases.recover_stale_leases(object(), tenant_id, now=now) == 1
     assert job.status == "failed"
@@ -60,6 +62,7 @@ def test_stale_recovery_fails_closed_and_clears_lease(monkeypatch):
     assert job.processing_lease_expires_at is None
     assert job.processing_output_key == f"{tenant_id}/job-attempts/{job_id}/attempt-1.enc"
     assert len(audit) == 1
+    assert notices == [(job_id, "job.failed")]
     from sqlalchemy.dialects import postgresql
 
     sql = str(captured["statement"].compile(dialect=postgresql.dialect())).lower()

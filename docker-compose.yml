@@ -63,6 +63,7 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     networks: [app, sandbox]
+    init: true                   # clean stop: requests in progress finish, exit code is real
     read_only: true
     tmpfs: ["/tmp:size=64m"]
     environment:
@@ -99,6 +100,14 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     restart: unless-stopped
+    init: true                   # needed for the per-paper time limit (heartbeat.py)
+    stop_grace_period: 60s       # finish the paper in progress before stopping
+    healthcheck:                 # unhealthy when the queue loop stops or Redis is unreachable
+      test: ["CMD", "python", "-m", "apps.worker_docx.heartbeat"]
+      interval: 15s
+      timeout: 5s
+      retries: 2
+      start_period: 20s
     read_only: true
     tmpfs: ["/work:size=256m,mode=1777", "/tmp:size=64m"]
     cap_drop: [ALL]
