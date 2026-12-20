@@ -267,3 +267,11 @@ The remaining files under `docs/` are project specifications, decisions, handove
 | scripts/release_gate.py | The 10-user release gate on a disposable stack: load, isolation, roles, restarts, crashes, outages |
 | tests/unit/test_worker_heartbeat.py, test_bounded.py; new tests in test_queue_consumer.py, test_processing_leases.py, test_api_pg.py | Milestone 6 tests |
 | docs/MILESTONE6_REPORT_2026-12-20.md | Milestone 6: defects found, exact commands and results, open questions |
+
+## Added in Phase 1 of the master plan (2026-12-20)
+
+| Path | Responsibility |
+|---|---|
+| docs/CURRENT_PROJECT_AUDIT.md | What the code really does today: findings with proof, compared with earlier reports |
+| docs/CURRENT_TEST_RESULTS.md | Baseline test results, the audit's extra checks, and what was not run |
+| docs/REMAINING_WORK.md | Work left per phase, with "done when" conditions and questions for the owner |
