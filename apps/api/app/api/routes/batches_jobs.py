@@ -54,6 +54,8 @@ CHECK_TITLES = {
     "I5": "Untouched package parts byte-identical",
     "I6": "Original upload unchanged by processing",
     "I7": "Deterministic (re-run gives identical bytes)",
+    "I8": "Every word and number of the paper still present, in order",
+    "I9": "No part of the paper left out of the comparison",
     "S1": "Text outside the approved rule scope left untouched",
     "C1": "Targeted text conforms to the approved profile",
     "L1": "Page size and margins match the profile",

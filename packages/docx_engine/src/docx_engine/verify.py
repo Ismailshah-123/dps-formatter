@@ -32,6 +32,7 @@ from typing import Any
 
 from lxml import etree
 
+from . import content_guard  # independent of the formatter: see A1
 from .blocks import block_scope, extract_blocks, paragraph_index, parse_content_parts
 from .formatter import format_package, plan_paragraph, rpr_of
 from .inventory import Finding, structural_inventory
@@ -288,6 +289,19 @@ def verify(
              else format_package(source, profile, role_map).package.to_bytes())
     current = output_bytes if output_bytes is not None else output.to_bytes()
     checks.append(Check("I7", "Deterministic (re-run gives identical bytes)", again == current))
+
+    # I8 + I9 -- independent of the layout plan (audit finding A1) ---------------
+    # Parsed fresh from the packages so the guard never sees a view that the plan has
+    # already edited, and computed with no formatter module in the call path.
+    guard_src = parse_content_parts(source).get("word/document.xml")
+    guard_out = parse_content_parts(output).get("word/document.xml")
+    ok8, detail8 = content_guard.text_preserved(guard_src, guard_out)
+    checks.append(Check("I8", "Body text preserved, independent of the layout plan",
+                        ok8, detail8))
+    spans = [(b.start, b.end) for b in al.blocks] if al is not None else []
+    ok9, detail9 = content_guard.exclusions_safe(guard_src, spans)
+    checks.append(Check("I9", "Nothing carrying exam text excluded from comparison",
+                        ok9, detail9))
 
     # S1 + C1 -------------------------------------------------------------------
     s1_bad: list[str] = []

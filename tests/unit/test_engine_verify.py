@@ -46,7 +46,7 @@ def test_clean_run_is_ready_with_all_checks_passing():
     assert res.report.status == STATUS_READY
     assert res.output is not None
     assert all(c.passed for c in res.report.checks), [c.to_dict() for c in res.report.checks]
-    assert {c.id for c in res.report.checks} == {"I1", "I2", "I3", "I4", "I5", "I6", "I7", "S1", "C1"}
+    assert {c.id for c in res.report.checks} == {"I1", "I2", "I3", "I4", "I5", "I6", "I7", "I8", "I9", "S1", "C1"}
 
 
 def test_rich_document_passes_and_reports_untouched_content_as_warnings():
