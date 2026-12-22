@@ -28,6 +28,8 @@ Used by: verify.
 """
 from __future__ import annotations
 
+import re
+
 from lxml import etree
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -116,3 +118,52 @@ def exclusions_safe(src_doc: etree._Element | None,
     more = f" (+{len(bad) - 10} more)" if len(bad) > 10 else ""
     return False, (f"{len(bad)} excluded paragraph(s) carry exam text; "
                    f"body child index: {shown}{more}")
+
+
+# ------------------------------------------------- headers and footers (finding A2)
+#: Header and footer parts of a package, by name.
+HF_PART = re.compile(r"^word/(?:header|footer)\d*\.xml$")
+
+_DRAWING = f"{{{W}}}drawing"
+_PICT = f"{{{W}}}pict"
+_OBJECT = f"{{{W}}}object"
+
+
+def hf_names(names) -> list[str]:
+    """The header and footer part names among ``names``, in a stable order."""
+    return sorted(n for n in names if HF_PART.match(n))
+
+
+def carries_content(root: etree._Element | None) -> bool:
+    """True if this header/footer holds anything a teacher put there.
+
+    Words and numbers count, and so does a logo, picture or embedded object: a school
+    emblem carries no text but losing it still changes the paper.
+    """
+    if root is None:
+        return False
+    if content_chars(root):
+        return True
+    return any(el.tag in (_DRAWING, _PICT, _OBJECT) for el in root.iter())
+
+
+def _is_subsequence(needle: str, haystack: str) -> bool:
+    it = iter(haystack)
+    return all(ch in it for ch in needle)
+
+
+def header_footer_preserved(src_parsed: dict[str, etree._Element],
+                            out_parsed: dict[str, etree._Element]) -> tuple[bool, str]:
+    """Check I10: nothing written in a header or footer is lost.
+
+    The approved header rule may ADD a line such as "Page N of M", so the output is allowed
+    to carry more than the source. What it may never do is drop what was already there, so
+    the source characters must still appear, in order, somewhere in the output's headers and
+    footers.
+    """
+    src = "".join(content_chars(src_parsed[n]) for n in hf_names(src_parsed))
+    out = "".join(content_chars(out_parsed[n]) for n in hf_names(out_parsed))
+    if _is_subsequence(src, out):
+        return True, ""
+    return False, (f"{len(src)} source vs {len(out)} output header/footer characters; "
+                   "source text is not all present in the output")

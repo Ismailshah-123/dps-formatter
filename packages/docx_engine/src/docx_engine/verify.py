@@ -302,6 +302,9 @@ def verify(
     ok9, detail9 = content_guard.exclusions_safe(guard_src, spans)
     checks.append(Check("I9", "Nothing carrying exam text excluded from comparison",
                         ok9, detail9))
+    ok10, detail10 = content_guard.header_footer_preserved(
+        parse_content_parts(source), parse_content_parts(output))
+    checks.append(Check("I10", "Header and footer content preserved", ok10, detail10))
 
     # S1 + C1 -------------------------------------------------------------------
     s1_bad: list[str] = []

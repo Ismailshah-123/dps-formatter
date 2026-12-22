@@ -43,6 +43,7 @@ from xml.sax.saxutils import escape
 from lxml import etree
 
 from . import answer_lines as answer_mod
+from . import content_guard
 from . import fit as fit_mod
 from . import keep as keep_mod
 from . import marks as marks_mod
@@ -300,6 +301,20 @@ def _header(pkg_parts: dict[str, bytes], order: list[str], doc: etree._Element,
             rule: HeaderRule, meta: LayoutMeta, changes: Counter[str],
             findings: list[Finding]) -> tuple[list[str], list[str], str | None] | None:
     """Replace headers/footers. Returns (removed, added, header_text) or None if skipped."""
+    # A2: the paper's own header/footer must never be thrown away. Owner decision
+    # (master instruction 18.3): preserve them, never replace instructions or a logo with
+    # the standard header. If anything is there, leave the paper exactly as it is and let a
+    # reviewer decide -- a standard header needs its own approved, non-destructive rule.
+    occupied = [n for n in content_guard.hf_names(pkg_parts)
+                if content_guard.carries_content(parse_xml(pkg_parts[n], n))]
+    if occupied:
+        findings.append(Finding(
+            "SOURCE_HEADER_HAS_CONTENT", "review",
+            "The paper has its own header or footer content (instructions, a notice or a "
+            "logo). It was left exactly as it was and the standard header was not added, so "
+            "nothing was lost. A reviewer should decide what this paper needs.",
+            len(occupied)))
+        return None
     needs_title = "{title}" in rule.template
     title = (meta.title or "").strip() or None
     if needs_title and not title:

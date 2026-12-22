@@ -33,7 +33,7 @@ def senior() -> Profile:
 
 @pytest.fixture(scope="module")
 def paper() -> bytes:
-    return build()
+    return build(headers=False)
 
 
 @pytest.fixture(scope="module")
@@ -286,7 +286,7 @@ def test_tampered_table_width_fails_L13(result, paper: bytes, senior: Profile) -
 
 # ------------------------------------------------------------------ blank page, Urdu
 def test_blank_page_before_q1_is_flagged_not_removed(senior: Profile) -> None:
-    data = build(blank_page=True)
+    data = build(blank_page=True, headers=False)
     res = process_docx(data, senior, meta=META)
     assert res.report.status == "ready"  # a warning, not a block
     f = next(f for f in res.report.findings if f.code == "BLANK_PAGE_BEFORE_FIRST_QUESTION")

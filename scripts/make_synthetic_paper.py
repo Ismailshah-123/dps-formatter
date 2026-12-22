@@ -33,13 +33,16 @@ def _png(width: int = 40, height: int = 20) -> bytes:
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
-def build(blank_page: bool = False) -> bytes:
+def build(blank_page: bool = False, headers: bool = True) -> bytes:
     doc = Document()
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Twips(12240), Twips(15840)  # Letter
     for side in ("left_margin", "right_margin", "top_margin", "bottom_margin"):
         setattr(sec, side, Inches(0.5))
-    sec.header.paragraphs[0].text = "Old synthetic header to be replaced"
+    if headers:
+        # A paper that already carries its own header is now preserved and held for
+        # review (finding A2); headers=False exercises the header rule itself.
+        sec.header.paragraphs[0].text = "Old synthetic header to be replaced"
     style = doc.styles["Normal"]
     style.font.name = "Times New Roman"
     style.font.size = Pt(11)

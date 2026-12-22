@@ -76,7 +76,7 @@ def test_profile_hash_unchanged_without_layout() -> None:
 
 # ------------------------------------------------------------------ happy path
 def test_noisy_paper_gets_shared_layout(profile: Profile) -> None:
-    res = process_docx(noisy_paper_docx(), profile, meta=META)
+    res = process_docx(noisy_paper_docx(headers=False), profile, meta=META)
     checks = _checks(res.report)
     assert res.report.status != STATUS_FAILED, [c.to_dict() for c in res.report.checks if not c.passed]
     for cid in ("I1", "I2", "I3", "I4", "I5", "I7", "S1", "C1", "L1", "L2", "L3", "L4", "L5", "L6", "L7"):
@@ -113,22 +113,23 @@ def test_noisy_paper_gets_shared_layout(profile: Profile) -> None:
 
 
 def test_output_is_deterministic(profile: Profile) -> None:
-    data = noisy_paper_docx()
+    data = noisy_paper_docx(headers=False)
     a = process_docx(data, profile, meta=META).output
     b = process_docx(data, profile, meta=META).output
     assert a == b
 
 
 def test_missing_title_leaves_header_and_flags(profile: Profile) -> None:
-    res = process_docx(noisy_paper_docx(), profile, meta=LayoutMeta(title="  "))
+    res = process_docx(noisy_paper_docx(headers=False), profile, meta=LayoutMeta(title="  "))
     assert res.report.status != STATUS_FAILED
     assert any(f.code == "HEADER_TITLE_MISSING" for f in res.report.findings)
     out = DocxPackage.from_bytes(res.output)
-    assert "word/footer1.xml" in out.parts  # untouched
+    assert not [n for n in out.parts
+               if n.startswith(("word/header", "word/footer"))]  # none added
 
 
 def test_too_long_title_is_refused_not_wrapped(profile: Profile) -> None:
-    res = process_docx(noisy_paper_docx(), profile, meta=LayoutMeta(title="X" * 120))
+    res = process_docx(noisy_paper_docx(headers=False), profile, meta=LayoutMeta(title="X" * 120))
     assert any(f.code == "HEADER_TOO_LONG" for f in res.report.findings)
 
 
@@ -148,7 +149,7 @@ def test_existing_lastpage_bookmark_is_not_duplicated(profile: Profile) -> None:
 
 # ------------------------------------------------------------------ tamper detection
 def _tamper(profile: Profile, part: str, fn) -> dict[str, bool]:
-    src = DocxPackage.from_bytes(noisy_paper_docx())
+    src = DocxPackage.from_bytes(noisy_paper_docx(headers=False))
     out, _, _ = transform(src, profile, None, META)
     root = parse_xml(out.parts[part], part)
     fn(root)
@@ -161,7 +162,7 @@ def _tamper(profile: Profile, part: str, fn) -> dict[str, bool]:
 
 
 def _header_name(profile: Profile) -> str:
-    src = DocxPackage.from_bytes(noisy_paper_docx())
+    src = DocxPackage.from_bytes(noisy_paper_docx(headers=False))
     out, _, lay = transform(src, profile, None, META)
     return lay.added_parts[0]
 
@@ -237,7 +238,7 @@ def test_baseline_profile_unchanged_behaviour() -> None:
 @pytest.mark.skipif(shutil.which("soffice") is None or shutil.which("pdftotext") is None,
                     reason="LibreOffice/poppler not installed")
 def test_rendered_pdf_numbering(tmp_path: Path, profile: Profile) -> None:
-    res = process_docx(noisy_paper_docx(pages=3), profile, meta=META)
+    res = process_docx(noisy_paper_docx(pages=3, headers=False), profile, meta=META)
     src = tmp_path / "paper.docx"
     src.write_bytes(res.output)
     subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path),

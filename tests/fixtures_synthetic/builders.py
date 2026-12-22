@@ -166,20 +166,25 @@ def replace_zip_entry(data: bytes, name: str, fn: Callable[[bytes], bytes]) -> b
     return out.getvalue()
 
 
-def noisy_paper_docx(pages: int = 1) -> bytes:
+def noisy_paper_docx(pages: int = 1, headers: bool = True) -> bytes:
     """Synthetic 'teacher draft' with drafting noise (all text invented filler).
 
     A4 page, different-first-page header, default header and footer, highlights,
     coloured text, run shading, ``w:line`` without ``w:lineRule``, and a second
     landscape section that restarts numbering. ``pages`` adds page breaks.
+
+    ``headers=False`` leaves the paper without any header or footer part, so the header
+    rule can still be exercised: a paper that already carries its own header/footer is
+    preserved and held for review instead (finding A2).
     """
     doc = Document()
     sec = doc.sections[0]
     sec.page_width, sec.page_height = Emu(11906 * 635), Emu(16838 * 635)
-    sec.header.paragraphs[0].text = "Draft header text"
-    sec.footer.paragraphs[0].text = "Prepared in simple language"
-    sec.different_first_page_header_footer = True
-    sec.first_page_header.paragraphs[0].text = "First page header"
+    if headers:
+        sec.header.paragraphs[0].text = "Draft header text"
+        sec.footer.paragraphs[0].text = "Prepared in simple language"
+        sec.different_first_page_header_footer = True
+        sec.first_page_header.paragraphs[0].text = "First page header"
     p = doc.add_paragraph("Q1. Name the invented colour of the sample sky.  [2]")
     p._p.append(etree.fromstring(
         f'<w:r {NSDECL}><w:rPr><w:color w:val="FF0000"/><w:highlight w:val="yellow"/>'

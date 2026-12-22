@@ -199,12 +199,10 @@ def detect_findings(
     replaced: set[str] = set()
     if header_rule is not None:
         replaced = {"headers"} | ({"footers"} if getattr(header_rule, "remove_footers", False) else set())
-        n_hf = sum(1 for b in blocks if b.scope in replaced and b.text_len)
-        if n_hf:
-            findings.append(Finding(
-                "SOURCE_HEADERS_REPLACED", "info",
-                "The paper's own header/footer text was replaced by the standard header "
-                "(confirmed header rule).", n_hf))
+        # A2: a header/footer carrying content is no longer replaced at all -- the layout
+        # stage leaves it alone and raises SOURCE_HEADER_HAS_CONTENT for a reviewer. The old
+        # SOURCE_HEADERS_REPLACED note claimed the text had been replaced, which would now be
+        # untrue. ``replaced`` is still used below to keep the scope warnings quiet.
     for scope in ALL_SCOPES:
         if scope == "textboxes" or scope in covered or scope in replaced:
             continue
