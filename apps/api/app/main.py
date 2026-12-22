@@ -56,6 +56,15 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         # Queued notification e-mails are sent from here (app/mail_dispatch.py), only when SMTP
         # is configured; the network-isolated worker never sends mail itself.
         from .core.mailer import mail_enabled
+        from .core.ratelimit import configure_limiter
+
+        # B6: share the sign-in limit across API processes when a queue is configured.
+        # With the in-process window only one replica may run, because a second process
+        # starts its own empty window and an attacker alternates between them.
+        backend = configure_limiter(settings)
+        if backend != "redis" and is_prod:
+            log.warning("rate limiter is in-process; run a single API replica",
+                        extra={"ctx": {"backend": backend}})
 
         stop = None
         if app.state.engine is not None and mail_enabled(settings):
