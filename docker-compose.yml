@@ -25,12 +25,18 @@ services:
 
   redis:
     image: redis:7
-    command: ["redis-server", "--appendonly", "yes"]
+    # B7: the queue used to accept any connection that could reach the internal network.
+    # A password means a foothold in one container is not automatically a foothold in the
+    # queue. EXAM_REDIS_URL must carry the same password (see .env.example).
+    command: ["redis-server", "--appendonly", "yes",
+              "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
     volumes: [redisdata:/data]
     networks: [app, sandbox]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -58,7 +64,10 @@ services:
 
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile }
-    env_file: .env
+    # A5: NO env_file here. It handed this container the whole .env, including the
+    # PostgreSQL superuser and owner passwords and the migration URL. Row-level security
+    # does not constrain a superuser, so one bad file read could have reached every
+    # school's data. Only the variables the API actually uses are listed below.
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -67,6 +76,22 @@ services:
     read_only: true
     tmpfs: ["/tmp:size=64m"]
     environment:
+      EXAM_ENV: ${EXAM_ENV:-production}
+      EXAM_SECRET_KEY: ${EXAM_SECRET_KEY:?set EXAM_SECRET_KEY in .env}
+      EXAM_DATABASE_URL: ${EXAM_DATABASE_URL:?set EXAM_DATABASE_URL in .env}
+      EXAM_BOOTSTRAP_TOKEN: ${EXAM_BOOTSTRAP_TOKEN:-}
+      EXAM_PUBLIC_APP_URL: ${EXAM_PUBLIC_APP_URL:-}
+      EXAM_ALLOWED_ORIGINS: ${EXAM_ALLOWED_ORIGINS:-}
+      EXAM_COOKIE_SECURE: ${EXAM_COOKIE_SECURE:-true}
+      EXAM_MALWARE_SCAN_REQUIRED: ${EXAM_MALWARE_SCAN_REQUIRED:-true}
+      EXAM_ALLOWED_EMAIL_DOMAINS: ${EXAM_ALLOWED_EMAIL_DOMAINS:-}
+      EXAM_ALLOWED_NETWORKS: ${EXAM_ALLOWED_NETWORKS:-}
+      EXAM_AI_DEFAULT_MODE: ${EXAM_AI_DEFAULT_MODE:-off}
+      EXAM_REDIS_URL: ${EXAM_REDIS_URL:?set EXAM_REDIS_URL in .env}
+      EXAM_CLAMAV_HOST: ${EXAM_CLAMAV_HOST:-clamav}
+      EXAM_CLAMAV_PORT: ${EXAM_CLAMAV_PORT:-3310}
+      EXAM_JOB_TIMEOUT_SECONDS: ${EXAM_JOB_TIMEOUT_SECONDS:-600}
+      EXAM_DEFAULT_RETENTION_HOURS: ${EXAM_DEFAULT_RETENTION_HOURS:-720}
       EXAM_LOCAL_STORAGE_PATH: /srv/private-storage
       EXAM_TRUST_PROXY_HEADERS: "true"
       # Optional e-mail (invitations, notifications). Empty host = e-mail off.
@@ -90,8 +115,16 @@ services:
 
   worker-docx:
     build: { context: ., dockerfile: apps/worker_docx/Dockerfile }
-    env_file: .env
+    # A5: no env_file. The worker opens untrusted uploads, so it is the container most
+    # likely to be attacked and the one that should hold least. No superuser or owner
+    # password, no migration URL, no set-up token, no mail credentials.
     environment:
+      EXAM_ENV: ${EXAM_ENV:-production}
+      EXAM_SECRET_KEY: ${EXAM_SECRET_KEY:?set EXAM_SECRET_KEY in .env}
+      EXAM_DATABASE_URL: ${EXAM_DATABASE_URL:?set EXAM_DATABASE_URL in .env}
+      EXAM_REDIS_URL: ${EXAM_REDIS_URL:?set EXAM_REDIS_URL in .env}
+      EXAM_JOB_TIMEOUT_SECONDS: ${EXAM_JOB_TIMEOUT_SECONDS:-600}
+      EXAM_AI_DEFAULT_MODE: ${EXAM_AI_DEFAULT_MODE:-off}
       EXAM_LOCAL_STORAGE_PATH: /srv/private-storage
     volumes:
       - privatepapers:/srv/private-storage
