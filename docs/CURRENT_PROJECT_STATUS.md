@@ -100,26 +100,26 @@ Phase 4's acceptance gate (planted faults caught, made permanent and reproducibl
 for the faults demonstrated here. The wider set named in the master instruction — faults
 planted in marks, MCQ, layout planning, table and image handling — has not been built yet.
 
-### Phase 2 (security and backend hardening)
+### Phase 2 (security and backend hardening) — 8 of 13 closed
 
-| ID | Finding | Status at `8ed5458` |
+| ID | Finding | Status |
 |---|---|---|
-| A5 | **Still open.** API and worker containers receive the whole `.env`, including database superuser and owner passwords and the set-up token. Row-level security does not constrain a superuser. | Open |
-| B1 | Failed sign-ins and lockouts are not written to the audit log | Open |
-| B2 | Only owners and administrators require MFA; centre managers and approvers do not | Open |
-| B3 | A used TOTP code stays valid until it expires (~90 s): no replay prevention | Open |
-| B4 | One secret protects both stored papers and MFA secrets; no rotation path | Open |
-| B5 | Dependencies and base images unpinned; `pip-audit \|\| true` means the CI check can never fail | Open |
-| B6 | Sign-in rate limiter is in-process memory, so only one API process may run | Open |
-| B7 | Redis has no password (internal Docker network only) | Open |
-| B8 | A profile author can approve their own formatting profile | Open |
-| B9 | A profile draft cannot be discarded; an older version cannot be reactivated | Open |
-| B10 | The release queue ignores paper status, so expired papers may remain listed | Open |
-| B11 | Audit log reads load every event into memory | Open |
-| B12 | Type checking covers the engine only, not the API or worker | Open |
+| A5 | API and worker containers received the whole `.env`, superuser and owner passwords included | **Fixed.** Both list only what they use; the worker holds seven variables and no credential it does not need |
+| B1 | Failed sign-ins and lockouts were not audited | **Fixed.** Both reach the hash chain, with a reason code and never the address tried |
+| B2 | Only owners and administrators needed MFA | **Fixed.** Centre managers and approvers are privileged too |
+| B3 | A used TOTP code worked again for up to ~90 seconds | **Fixed.** One code, one use (migration 0012) |
+| B5 | `pip-audit \|\| true` meant the check could never fail | **Fixed.** It fails; accepted findings are listed with a reason and a date |
+| B7 | Redis had no password | **Fixed.** Password required, healthcheck authenticates |
+| B8 | A profile author could approve their own profile | **Fixed.** 403 SELF_APPROVAL_FORBIDDEN |
+| B10 | The release queue ignored the paper's status | **Fixed.** Expired and deleted papers drop off |
+| B4 | One key protects both stored papers and MFA secrets; no rotation | **Open** |
+| B6 | Sign-in rate limiter is in-process, so only one API process may run | **Open** |
+| B9 | A profile draft cannot be discarded; an older version cannot be reactivated | **Open** |
+| B11 | Audit log reads load every event into memory | **Open** |
+| B12 | Type checking covers the engine only | **Open.** Extending mypy to the API surfaces 31 errors across 6 files, some of which look like genuine latent bugs. Its own piece of work, not a config change |
 
-**Section 17's Phase 2 gates cannot be marked passed:** A5 and B1-B12 are untouched. The
-earlier claims of "six planted formatter faults caught" and "fifty document faults caught"
+**Section 17's Phase 2 gates are partly met:** eight of the thirteen findings are closed
+and covered by tests; B4, B6, B9, B11 and B12 remain. The earlier claims of "six planted formatter faults caught" and "fifty document faults caught"
 describe work that never reached this repository and still could not be verified.
 
 ### What genuinely does work at `8ed5458`
