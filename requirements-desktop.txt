@@ -1,0 +1,4 @@
+# Everything the formatting engine needs on one computer -- no Docker, no database,
+# no Redis, no virus scanner. See docs/RUN_WITHOUT_DOCKER.md.
+lxml>=5.2
+pydantic>=2.7,<3.0
