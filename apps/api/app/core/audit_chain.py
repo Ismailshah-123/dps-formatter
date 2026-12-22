@@ -32,6 +32,21 @@ class ChainRow:
     event: dict[str, Any]
 
 
+def verify_stream(rows: Iterable[tuple[int, ChainRow]]) -> int | None:
+    """The ID of the first broken row, or None if the chain is intact (finding B11).
+
+    Same check as ``verify_chain``, but it takes (id, row) pairs and keeps only one hash in
+    memory, so a tenant with years of events is verified without loading them all. It
+    returns the row's own ID rather than a position, because nothing here is indexable.
+    """
+    prev = GENESIS
+    for row_id, row in rows:
+        if row.prev_hash != prev or row.hash != compute_hash(prev, row.event):
+            return row_id
+        prev = row.hash
+    return None
+
+
 def verify_chain(rows: Iterable[ChainRow]) -> int | None:
     """Return None if the chain is intact, else the 0-based index of the first bad row."""
     prev = GENESIS

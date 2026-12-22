@@ -32,7 +32,9 @@ JOB_STATUSES = (
     "validating", "awaiting_approval", "complete", "needs_manual_review", "failed",
     "expired", "deleted",
 )
-PROFILE_STATUSES = ("draft", "in_review", "approved", "active", "retired")
+# "discarded" closes finding B9: a draft that is not wanted had no way out, so the software
+# could say "approve or discard the existing draft first" while nothing could discard one.
+PROFILE_STATUSES = ("draft", "in_review", "approved", "active", "retired", "discarded")
 
 
 class Base(DeclarativeBase):
@@ -159,7 +161,7 @@ class ProfileVersion(Base):
         UniqueConstraint("profile_id", "version", name="uq_profile_versions_profile_version"),
         CheckConstraint("status in (" + ",".join(f"'{s}'" for s in PROFILE_STATUSES) + ")",
                         name="ck_profile_versions_status"),
-        CheckConstraint("status = 'draft' or approved_by is not null or status = 'in_review'",
+        CheckConstraint("status in ('draft','in_review','discarded') or approved_by is not null",
                         name="ck_profile_versions_approver"),
     )
 

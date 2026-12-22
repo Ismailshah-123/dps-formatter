@@ -165,6 +165,32 @@ def approve_profile(version_id: uuid.UUID, request: Request,
         return {"version_id": str(version.id), "status": version.status}
 
 
+@router.post("/{version_id}/discard")
+def discard_draft(version_id: uuid.UUID, request: Request,
+                  principal: Principal = Depends(require_csrf)) -> dict[str, str]:
+    """Throw away a draft nobody wants (finding B9).
+
+    Only a draft can be discarded: an approved, active or retired version is part of the
+    record of how real papers were formatted and must stay. Discarding is recorded, and
+    the version number is not reused, so the history stays readable.
+    """
+    if not set(principal.roles).intersection(ADMIN_ROLES):
+        raise AppError(403, "FORBIDDEN",
+                       "Only organization owners and administrators can discard a draft")
+    with tenant_session(request.app.state.engine, principal.tenant_id) as db:
+        version = db.scalar(select(ProfileVersion).where(ProfileVersion.id == version_id))
+        if not version:
+            raise AppError(404, "NOT_FOUND", "Profile version not found")
+        if version.status != "draft":
+            raise AppError(409, "NOT_A_DRAFT",
+                           "Only a draft can be discarded; approved and active versions are "
+                           "part of the record of how papers were formatted")
+        version.status = "discarded"
+        append_audit(db, principal.tenant_id, "profile.draft_discarded", principal.user_id,
+                     "profile_version", str(version.id), {"version": version.version})
+        return {"version_id": str(version.id), "status": version.status}
+
+
 @router.post("/{version_id}/activate")
 def activate_profile(version_id: uuid.UUID, request: Request,
                      principal: Principal = Depends(require_csrf)) -> dict[str, str]:
@@ -172,15 +198,22 @@ def activate_profile(version_id: uuid.UUID, request: Request,
         raise AppError(403, "FORBIDDEN", "Only organization owners and administrators can activate profiles")
     with tenant_session(request.app.state.engine, principal.tenant_id) as db:
         version = db.scalar(select(ProfileVersion).where(ProfileVersion.id == version_id))
-        if not version or version.status != "approved":
-            raise AppError(409, "PROFILE_NOT_APPROVED", "Only an approved profile version can be activated")
+        # B9: "retired" is how a rollback happens. A retired version was approved once and
+        # may have formatted real papers, so switching back to it is a legitimate and
+        # sometimes urgent action -- not a reason to make someone re-approve it.
+        if not version or version.status not in ("approved", "retired"):
+            raise AppError(409, "PROFILE_NOT_APPROVED",
+                           "Only an approved or previously retired version can be activated")
+        rollback = version.status == "retired"
         siblings = list(db.scalars(select(ProfileVersion).where(ProfileVersion.profile_id == version.profile_id)))
         for old in siblings:
             if old.status == "active":
                 old.status = "retired"
         version.status = "active"
-        append_audit(db, principal.tenant_id, "profile.activated", principal.user_id,
-                     "profile_version", str(version.id), {"version": version.version})
+        append_audit(db, principal.tenant_id,
+                     "profile.rolled_back" if rollback else "profile.activated",
+                     principal.user_id, "profile_version", str(version.id),
+                     {"version": version.version, "rollback": rollback})
         return {"version_id": str(version.id), "status": version.status}
 
 

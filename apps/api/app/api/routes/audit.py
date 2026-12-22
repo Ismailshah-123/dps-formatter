@@ -13,17 +13,19 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ...auth.access import AUDIT_VIEWERS, has_any
 from ...auth.dependencies import Principal, require_mfa
-from ...core.audit_chain import ChainRow, verify_chain
+from ...core.audit_chain import ChainRow, verify_stream
 from ...core.errors import AppError
 from ...db.models import AuditEvent, User
 from ...db.session import tenant_session
 
 router = APIRouter(prefix="/api/v1/audit", tags=["audit"])
 _ACTION = re.compile(r"^[a-z_.]{1,60}$")
+#: Rows fetched per round trip while streaming the chain (finding B11).
+_VERIFY_BATCH = 500
 
 
 def _require(principal: Principal) -> None:
@@ -58,11 +60,18 @@ def list_events(request: Request, principal: Principal = Depends(require_mfa),
 def verify(request: Request, principal: Principal = Depends(require_mfa)) -> dict[str, object]:
     _require(principal)
     with tenant_session(request.app.state.engine, principal.tenant_id) as db:
-        events = list(db.scalars(select(AuditEvent).order_by(AuditEvent.id)))
-        chain = [ChainRow(e.prev_hash, e.hash, {
-            "tenant": str(e.tenant_id), "actor": str(e.actor_user_id) if e.actor_user_id else None,
-            "action": e.action, "target_type": e.target_type, "target_id": e.target_id,
-            "meta": e.metadata_json}) for e in events]
-    bad = verify_chain(chain)
-    return {"intact": bad is None, "event_count": len(chain),
-            "first_broken_event_id": events[bad].id if bad is not None else None}
+        # B11: this used to load every event into memory and then build a second list of
+        # the same size. The chain is now streamed in batches and only one hash is held,
+        # so verification costs the same whether a tenant has a hundred events or a
+        # million. The count is a separate cheap query, so the answer keeps its shape.
+        total = int(db.scalar(select(func.count()).select_from(AuditEvent)) or 0)
+        stream = db.scalars(select(AuditEvent).order_by(AuditEvent.id)
+                            .execution_options(yield_per=_VERIFY_BATCH))
+        bad = verify_stream(
+            (e.id, ChainRow(e.prev_hash, e.hash, {
+                "tenant": str(e.tenant_id),
+                "actor": str(e.actor_user_id) if e.actor_user_id else None,
+                "action": e.action, "target_type": e.target_type,
+                "target_id": e.target_id, "meta": e.metadata_json}))
+            for e in stream)
+    return {"intact": bad is None, "event_count": total, "first_broken_event_id": bad}
