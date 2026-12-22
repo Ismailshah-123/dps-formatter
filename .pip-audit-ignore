@@ -1,0 +1,5 @@
+# Vulnerability IDs that have been assessed and accepted, one per line.
+# Every entry needs a reason and a date, and should be re-checked when it is next touched.
+# Empty today: the build fails on any known advisory (audit finding B5).
+# Example:
+#   GHSA-xxxx-xxxx-xxxx   # not reachable: we never parse untrusted YAML. 2026-12-22

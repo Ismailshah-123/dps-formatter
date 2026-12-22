@@ -37,7 +37,7 @@ from ...auth.security import (
     token_digest,
     utcnow,
     verify_password,
-    verify_totp,
+    verify_totp_counter,
 )
 from ...core.access_policy import require_school_email, school_email_ok
 from ...core.errors import AppError
@@ -48,9 +48,22 @@ from ...db.session import append_audit, resolve_tenant, tenant_session
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
 _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-_PRIVILEGED = {"org_owner", "org_admin"}
+# Roles that must use an authenticator. B2: a centre manager or an approver can open and
+# release every paper of a whole centre, so a password alone is not enough for them either.
+_PRIVILEGED = {"org_owner", "org_admin", "centre_manager", "approver"}
 # Verified against when the e-mail is unknown, so timing does not reveal account existence.
 _DUMMY_HASH = hash_password("timing-equaliser-not-a-real-password")
+
+
+def _audit_auth_failure(db, tenant_id, user, action: str, reason: str, locked: bool) -> None:
+    """Record a refused sign-in on the tenant's hash chain (finding B1).
+
+    Metadata carries a reason code and whether the account is now locked -- never the
+    address that was tried and never anything derived from the password.
+    """
+    append_audit(db, tenant_id, action, user.id if user is not None else None,
+                 "user", str(user.id) if user is not None else None,
+                 {"reason": reason, "locked": locked})
 LOGIN_LIMIT_PER_ADDRESS = (60, 300)     # per source IP; a school NAT shares one IP
 LOGIN_LIMIT_PER_ACCOUNT = (10, 300)
 BOOTSTRAP_LIMIT_PER_ADDRESS = (5, 3600)
@@ -232,10 +245,15 @@ def login(body: LoginRequest, request: Request, response: Response) -> dict[str,
             if password_ok and not school_email_ok(request, email):
                 password_ok = False  # address outside the school's domains: same answer
             if not password_ok:
+                locked = False
                 if user and user.status == "active":
                     user.failed_logins += 1
                     if user.failed_logins >= 8:
                         user.locked_until = now + timedelta(minutes=15)
+                        locked = True
+                # B1: a failed sign-in and a lockout are security events and must be on the
+                # hash chain. Reason code only -- never the address tried, never the password.
+                _audit_auth_failure(db, tenant_id, user, "auth.login_failed", "BAD_CREDENTIALS", locked)
                 auth_error = (401, "INVALID_CREDENTIALS", "Organization, email, or password is incorrect")
             else:
                 roles = set(db.scalars(select(Membership.role).where(Membership.user_id == user.id)))
@@ -250,13 +268,23 @@ def login(body: LoginRequest, request: Request, response: Response) -> dict[str,
                             secret = decrypt_totp_secret(user.mfa_secret_ciphertext, request.app.state.settings.secret_key)
                         except ValueError:
                             raise AppError(503, "MFA_UNAVAILABLE", "MFA verification is unavailable; contact an administrator") from None
-                        if not verify_totp(secret, body.totp_code):
+                        counter = verify_totp_counter(secret, body.totp_code)
+                        if counter is None or (user.last_totp_counter is not None
+                                               and counter <= user.last_totp_counter):
+                            # B3: not a current code, or one already used. An older code
+                            # still inside the window is refused for the same reason.
                             auth_error = (401, "INVALID_MFA_CODE", "Authenticator code is incorrect")
                             mfa_valid = False
+                        else:
+                            user.last_totp_counter = counter
                 if not mfa_valid:
                     user.failed_logins += 1
+                    locked = False
                     if user.failed_logins >= 8:
                         user.locked_until = now + timedelta(minutes=15)
+                        locked = True
+                    _audit_auth_failure(db, tenant_id, user, "auth.mfa_failed",
+                                        (auth_error or (0, "MFA_FAILED", ""))[1], locked)
                 else:
                     user.failed_logins = 0
                     user.locked_until = None
@@ -335,8 +363,11 @@ def mfa_verify(body: TotpVerifyRequest, request: Request, response: Response,
             secret = decrypt_totp_secret(user.mfa_secret_ciphertext, request.app.state.settings.secret_key)
         except ValueError:
             raise AppError(503, "MFA_UNAVAILABLE", "MFA verification is unavailable; contact an administrator") from None
-        if not verify_totp(secret, body.code):
+        counter = verify_totp_counter(secret, body.code)
+        if counter is None or (user.last_totp_counter is not None
+                               and counter <= user.last_totp_counter):
             raise AppError(401, "INVALID_MFA_CODE", "Authenticator code is incorrect")
+        user.last_totp_counter = counter   # B3: this code is now spent
         user.mfa_enabled = True
         session.mfa_verified = True
         # Rotate both tokens after privilege elevation to prevent session fixation.

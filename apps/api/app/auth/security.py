@@ -75,11 +75,26 @@ def totp_code(secret: str, at_time: float | None = None, *, step: int = 30, digi
     return str(value % (10**digits)).zfill(digits)
 
 
-def verify_totp(secret: str, submitted: str, at_time: float | None = None) -> bool:
+def verify_totp_counter(secret: str, submitted: str, at_time: float | None = None) -> int | None:
+    """The 30-second counter this code belongs to, or None if it is not a current code.
+
+    Returning the counter is what makes single use possible (finding B3): the caller stores
+    the highest counter it has accepted, so a code that has already been used -- or an older
+    one that is still inside the window -- is refused instead of working again.
+    """
     if len(submitted) != 6 or not submitted.isdigit():
-        return False
+        return None
     now = time.time() if at_time is None else at_time
-    return any(hmac.compare_digest(totp_code(secret, now + offset * 30), submitted) for offset in (-1, 0, 1))
+    for offset in (-1, 0, 1):
+        moment = now + offset * 30
+        if hmac.compare_digest(totp_code(secret, moment), submitted):
+            return int(moment // 30)
+    return None
+
+
+def verify_totp(secret: str, submitted: str, at_time: float | None = None) -> bool:
+    """True if the code is current. Replay is NOT checked here: use verify_totp_counter."""
+    return verify_totp_counter(secret, submitted, at_time) is not None
 
 
 def provisioning_uri(secret: str, email: str, issuer: str = "Exam Centre Formatter AI") -> str:

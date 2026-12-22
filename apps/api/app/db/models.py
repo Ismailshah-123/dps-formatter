@@ -93,6 +93,9 @@ class User(Base):
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     mfa_secret_ciphertext: Mapped[str | None] = mapped_column(Text)  # encrypted with app key; never log
     failed_logins: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Highest authenticator counter already accepted, so one code cannot be used twice
+    # (finding B3). Migration 0012.
+    last_totp_counter: Mapped[int | None] = mapped_column(BigInteger)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # One-time invitation / password-reset token (SHA-256 digest only). Migration 0009.
     activation_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)

@@ -294,6 +294,9 @@ _STATUS_GROUPS = {
     "ready": ("complete",),
     "attention": ("needs_manual_review", "failed"),
 }
+#: Statuses from which a paper can still be released. A held paper belongs here because it
+#: keeps its draft and waits for a reviewer (finding A3); expired and deleted ones do not.
+_RELEASABLE_STATUSES = ("complete", "needs_manual_review")
 
 
 @router.get("/jobs")
@@ -324,7 +327,12 @@ def list_jobs(request: Request, principal: Principal = Depends(require_mfa),
             where.append(Job.centre_id == centre_id)
         if release == "mine":
             # Release queue: pending papers this caller may decide (never their own uploads).
-            where += [Job.release_status == "pending", Job.created_by != principal.user_id]
+            # B10: the queue used to ignore the paper's own status, so an expired or
+            # deleted paper stayed on the list for ever. Only a finished paper (or one
+            # held for review, since A3) can actually be released.
+            where += [Job.release_status == "pending",
+                      Job.status.in_(_RELEASABLE_STATUSES),
+                      Job.created_by != principal.user_id]
         elif release:
             where.append(Job.release_status == release)
         if q:
@@ -358,7 +366,7 @@ def jobs_summary(request: Request, principal: Principal = Depends(require_mfa),
         # Papers waiting for a decision *this caller* may take (never their own uploads).
         pending_release = int(db.scalar(select(func.count()).select_from(Job).where(
             job_visibility_clause(principal), Job.release_status == "pending",
-            Job.status == "complete", Job.created_by != principal.user_id)) or 0)
+            Job.status.in_(_RELEASABLE_STATUSES), Job.created_by != principal.user_id)) or 0)
         day = func.date_trunc("day", Job.created_at)
         trend_since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=13)
         trend_rows = db.execute(select(day, func.count()).where(

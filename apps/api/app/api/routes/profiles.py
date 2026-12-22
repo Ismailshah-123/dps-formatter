@@ -149,6 +149,13 @@ def approve_profile(version_id: uuid.UUID, request: Request,
             raise AppError(422, "INVALID_PROFILE", "Stored profile failed validation") from None
         if validated.content_hash() != version.content_hash:
             raise AppError(409, "PROFILE_HASH_MISMATCH", "Profile integrity check failed")
+        # B8: separation of duties. A formatting profile decides how every paper in the
+        # school is laid out, so the person who wrote it may not also approve it -- the
+        # same rule the release workflow already applies to papers.
+        if version.created_by == principal.user_id:
+            raise AppError(403, "SELF_APPROVAL_FORBIDDEN",
+                           "A profile must be approved by someone other than the person "
+                           "who wrote it")
         version.status = "approved"
         version.approved_by = principal.user_id
         from sqlalchemy import func

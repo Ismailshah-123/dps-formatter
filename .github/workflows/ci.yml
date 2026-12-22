@@ -26,7 +26,16 @@ jobs:
       - run: ruff check .
       - run: mypy packages/docx_engine/src --ignore-missing-imports
       - run: pytest tests -q
-      - run: pip-audit || true   # report-only until the allow-list is agreed
+      # B5: this used to end in "|| true", so a known vulnerability in a dependency could
+      # never fail the build. If a finding has been assessed and accepted, add it to
+      # .pip-audit-ignore with the reason and the date, rather than silencing the step.
+      - name: Dependency vulnerabilities
+        run: |
+          if [ -s .pip-audit-ignore ]; then
+            pip-audit $(grep -v '^#' .pip-audit-ignore | grep -v '^$' | sed 's/^/--ignore-vuln /' | tr '\n' ' ')
+          else
+            pip-audit
+          fi
   web:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
