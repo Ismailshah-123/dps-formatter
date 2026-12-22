@@ -70,7 +70,7 @@ CHECK_TITLES = {
     "L8": "Every equation is the profile size (math font unchanged)",
     "L9": "Marks sit at the right margin",
     "L10": "Question lines kept with what follows them",
-    "L11": "Answer lines drawn from the marks (only where lines were typed)",
+    "L11": "Answer lines redrawn so there is room to write (only where lines were typed)",
     "L12": "Multiple-choice options one per line, wording unchanged",
     "L13": "Wide tables and pictures scaled to fit, proportions kept",
 }

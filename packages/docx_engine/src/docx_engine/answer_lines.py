@@ -187,11 +187,49 @@ def plan(doc: etree._Element, rule: AnswerLinesRule) -> list[Block]:
             end += 1
         out.append(Block(i, start, end, lines_for(mv, rule), _indent(first_line)))
         i = end
+
+    # Lines the teacher typed that follow no question ending in marks: the continuation
+    # space at the end of a question, and the lined pages at the back of a booklet. The
+    # rule used to ignore these entirely, so they stayed exactly as typed -- usually too
+    # tight to write on. They are redrawn at the profile's line pitch with EXACTLY the
+    # number of lines that were typed: nothing is invented and nothing is taken away.
+    covered = {j for b in out for j in range(b.start, b.end)}
+    i = 0
+    while i < len(kids):
+        if i in covered or not is_line_paragraph(kids[i]):
+            i += 1
+            continue
+        end, count = i, 0
+        while end < len(kids) and end not in covered:
+            if is_line_paragraph(kids[end]):
+                count += 1
+                end += 1
+            elif (is_blank(kids[end]) and end + 1 < len(kids) and end + 1 not in covered
+                    and is_line_paragraph(kids[end + 1])):
+                end += 1        # one empty line inside the block
+            else:
+                break
+        if count:
+            out.append(Block(-1, i, end, count, _indent(kids[i])))
+        i = max(end, i + 1)
+    out.sort(key=lambda b: b.start)
     return out
 
 
+#: A block of this many lines or fewer is kept on one page with its question. A longer
+#: block (a continuation block, a lined page at the back of a booklet) is allowed to split
+#: across a page break: forcing thirty lines onto one page is what leaves pages half empty.
+KEEP_TOGETHER_MAX = 6
+
+
+def keep_together(block: Block) -> bool:
+    """Whether this block must stay on one page. Derived from the block alone, so the
+    formatter and the independent verifier always reach the same answer."""
+    return block.question >= 0 or block.lines <= KEEP_TOGETHER_MAX
+
+
 def build(lines: int, text_width: int, rule: AnswerLinesRule, indent: int | None,
-          font: str | None, size_pt: float | None) -> etree._Element:
+          font: str | None, size_pt: float | None, keep: bool = True) -> etree._Element:
     """The answer paragraph: ``lines`` dotted lines, nothing else."""
     def rpr() -> etree._Element:
         r = etree.Element(w("rPr"))
@@ -208,7 +246,8 @@ def build(lines: int, text_width: int, rule: AnswerLinesRule, indent: int | None
 
     p = etree.Element(w("p"))
     ppr = etree.SubElement(p, w("pPr"))
-    insert_ordered(ppr, etree.Element(w("keepLines")), PPR_ORDER)
+    if keep:
+        insert_ordered(ppr, etree.Element(w("keepLines")), PPR_ORDER)
     tabs = etree.Element(w("tabs"))
     tab = etree.SubElement(tabs, w("tab"))
     tab.set(w("val"), "right")
@@ -246,7 +285,8 @@ def apply(doc: etree._Element, rule: AnswerLinesRule, widths: dict[etree._Elemen
     for b in blocks:
         first = kids[b.start]
         tw = widths.get(first, 9972)
-        first.addprevious(build(b.lines, tw, rule, b.indent, font, size_pt))
+        first.addprevious(build(b.lines, tw, rule, b.indent, font, size_pt,
+                                keep=keep_together(b)))
         for el in kids[b.start:b.end]:
             el.getparent().remove(el)
             removed += 1

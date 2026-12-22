@@ -566,10 +566,10 @@ def layout_checks(source: DocxPackage, output: DocxPackage, profile: Profile,
             for el in list(mine.iter(w("bookmarkStart"), w("bookmarkEnd"))):
                 el.getparent().remove(el)  # the LastPage bookmark may sit in the last paragraph
             want = answer_mod.build(blk.lines, widths_c.get(got, 9972), diff.answers, blk.indent,
-                                    font, size)
+                                    font, size, keep=answer_mod.keep_together(blk))
             bad += not answer_mod.same_xml(mine, want)
         ok = al.consistent and bad == 0
-        checks.append(C("L11", "Answer lines drawn from the marks (typed lines only)", ok,
+        checks.append(C("L11", "Answer lines redrawn correctly (typed lines only)", ok,
                         f"{len(al.blocks) - bad}/{len(al.blocks)} answer blocks"
                         + ("" if al.consistent else "; paragraph count differs")))
 
