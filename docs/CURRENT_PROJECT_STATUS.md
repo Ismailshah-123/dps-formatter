@@ -1,4 +1,4 @@
-# Current project status (Stage 1 reconciliation, 2026-12-22)
+# Current project status (2026-12-22)
 
 Required by the master instruction, section 14. This is the single authoritative status
 document. It replaces older status claims where they disagree.
@@ -87,24 +87,24 @@ are the same project under two names. A push from the local folder will only arr
 Assessed against the code at `8ed5458`. **On GitHub, neither phase is implemented.** Every
 finding below is still open in the code as published.
 
-### Phase 4 (independent verification) — the most serious gap
+### Phase 4 (independent verification) — now FIXED on `phase4-independent-verifier`
 
-| ID | Finding | Status at `8ed5458` | Proof |
+| ID | Finding | Status | Evidence |
 |---|---|---|---|
-| A1 | The verifier shares modules with the formatter, so it asks the formatter what was *supposed* to change and excludes those paragraphs. A fault planted in the answer-line module deleted a normal sentence; no check failed; status was `ready`. | **Open.** `verify_layout.py` still imports the formatter's own planning modules. | Repo |
-| A2 | Text, logos and instructions in a paper's own header or footer are removed, and the paper still reports `ready`. Only an `info` note is emitted. No test covers it. | **Open.** | Repo |
-| A3 | Held papers are a dead end: the worker discards the formatted file unless status is `ready`, so a held paper can never be released even when all checks passed. | **Open.** Tests exist but are parked and fail by design. | Repo |
-| A4 | A paper that fails verification returns HTTP 503 on its own page instead of showing the reason. | **Open.** | Repo |
+| A1 | The verifier shared modules with the formatter, so a planted fault deleted a sentence and the paper was still `ready`. | **Fixed.** `content_guard.py` imports `lxml` and no engine module; checks I8/I9. | With the guard off the sentence is deleted and the status is `ready` with no failed checks; with it on the paper fails on I8 and I9. Both rows are pinned by tests. |
+| A2 | Header/footer text, logos and instructions were removed and the paper still said `ready`. | **Fixed.** The header rule steps aside when the paper has its own header content, and check I10 forbids losses while allowing additions. | Header and footer come through byte-for-byte; the paper is held for review. With the formatter fix disabled, I10 alone still fails the paper. |
+| A3 | Held papers were a dead end: the draft was discarded, so one paper in five could never be released. | **Fixed.** The draft is kept and the paper joins the existing release workflow. | A held paper stays `needs_manual_review`; ordinary staff get the file only after a reviewer approves; the uploader can never release their own. |
+| A4 | A paper failing its checks answered HTTP 503 on its own page instead of showing the reason. | **Fixed.** The API accepts the engine's full report for `failed`, not only the worker's two-field form. | Tests build a genuine failed engine report and assert the projection is accepted, names the failed checks, and still carries no exam text. |
 
-A2 directly contradicts the product's own non-negotiable "preserve the original paper's headers
-and footers" (master instruction, section 6) and the frontend's claim that exam text is never
-changed.
+Phase 4's acceptance gate (planted faults caught, made permanent and reproducible) is met
+for the faults demonstrated here. The wider set named in the master instruction — faults
+planted in marks, MCQ, layout planning, table and image handling — has not been built yet.
 
 ### Phase 2 (security and backend hardening)
 
 | ID | Finding | Status at `8ed5458` |
 |---|---|---|
-| A5 | API and worker containers receive the whole `.env`, including database superuser and owner passwords and the set-up token. Row-level security does not constrain a superuser. | Open |
+| A5 | **Still open.** API and worker containers receive the whole `.env`, including database superuser and owner passwords and the set-up token. Row-level security does not constrain a superuser. | Open |
 | B1 | Failed sign-ins and lockouts are not written to the audit log | Open |
 | B2 | Only owners and administrators require MFA; centre managers and approvers do not | Open |
 | B3 | A used TOTP code stays valid until it expires (~90 s): no replay prevention | Open |
@@ -118,9 +118,9 @@ changed.
 | B11 | Audit log reads load every event into memory | Open |
 | B12 | Type checking covers the engine only, not the API or worker | Open |
 
-**Acceptance gates from master instruction section 17 cannot be marked passed.** The claims of
-"six planted formatter faults caught" and "fifty document faults caught" describe work that is
-not in this repository and therefore could not be verified here.
+**Section 17's Phase 2 gates cannot be marked passed:** A5 and B1-B12 are untouched. The
+earlier claims of "six planted formatter faults caught" and "fifty document faults caught"
+describe work that never reached this repository and still could not be verified.
 
 ### What genuinely does work at `8ed5458`
 
@@ -193,8 +193,8 @@ has passed its gate.
 | **0 (blocking)** | Reconcile the owner's local Phase 2 / Phase 4 work with this repository. Push it, or confirm it is to be rebuilt. | Local and GitHub agree on one baseline |
 | **0b (blocking)** | Make the repository private. It is public today and carries the full security design, findings and architecture. | Repository is private |
 | **1** | Bring `main` up to the authoritative code, or make the authoritative branch the default, so a clone is not five commits stale. | Default branch is current |
-| **2** | Phase 4 first, not Phase 2: rewrite the verifier so it recomputes every expectation from the source document and shares no module with the formatter (A1). Add header/footer preservation and its missing tests (A2). | Planted-fault suite passes as permanent regression tests |
-| **3** | Release held papers (A3) and show real failure reasons instead of 503 (A4). | Held-paper workflow passes end to end |
+| ~~**2**~~ | ~~Verifier independence (A1) and header/footer preservation (A2).~~ **Done.** | Planted-fault suite passes as permanent regression tests |
+| ~~**3**~~ | ~~Release held papers (A3) and show real failure reasons instead of 503 (A4).~~ **Done** in code; the end-to-end run still needs PostgreSQL and Docker. | Held-paper workflow passes end to end |
 | **4** | Phase 2 hardening: split database credentials (A5), audit failed logins (B1), MFA for all privileged roles (B2), TOTP replay prevention (B3), separate and rotatable keys (B4), pin dependencies and make `pip-audit` fail (B5), shared-store rate limiting (B6), Redis password (B7), author/approver separation (B8), draft discard and rollback (B9). | Security suite passes; no unresolved critical defect |
 | **5** | Phase 3 formatter completion: numbering detection and reporting, the nine unhandled marks patterns, MCQ options without delimiters and inside tables, hanging indents once measurements are approved. | Formatter rule matrix passes |
 | **6** | Frontend: correct the overstated preservation claims, distinguish "held but all checks passed" from "check failed", add profile-version and batch screens. | Visual QA and browser tests pass |
@@ -210,6 +210,17 @@ system that may still silently alter a paper. Content integrity is the product's
 non-negotiable, so it is fixed first.
 
 ---
+
+## Open owner decisions added since the audit
+
+1. **Where should the page number sit on a paper that already has its own header** — above
+   it, below it, or on the same line? Until this is approved, every paper with a header is
+   held for review, which is safe but means many more holds. A non-destructive header rule
+   would cut them sharply.
+2. **Landscape sections.** A landscape section keeps its original size (often A4
+   landscape) and the paper is held with `LANDSCAPE_SECTION_KEPT`. Nothing is silently
+   printed at the wrong size, but if these should become Legal landscape (20160 x 12240)
+   that is a new rule and needs approval.
 
 ## Honest limitations of this document
 
