@@ -17,6 +17,7 @@ Synthetic documents only.
 from __future__ import annotations
 
 import io
+from itertools import pairwise
 
 from docx import Document
 from docx_engine import LayoutMeta, process_docx
@@ -97,7 +98,7 @@ def test_blocks_never_overlap_and_stay_in_order() -> None:
                   "Q2. Second question.\t[1]", DOTS])
     starts = [b.start for b in plan]
     assert starts == sorted(starts), "blocks must be in document order"
-    for a, b in zip(plan, plan[1:], strict=False):
+    for a, b in pairwise(plan):
         assert a.end <= b.start, "blocks must not overlap"
 
 
