@@ -35,6 +35,7 @@ from ...auth.access import (
     can_release_job,
     can_use_centre,
     can_view_job,
+    downloadable_output,
     has_any,
     is_org_admin,
     job_visibility_clause,
@@ -251,11 +252,15 @@ def _job_payload(job: Job, centre_name: str | None = None, uploader: str | None 
                  principal: Principal | None = None) -> dict[str, object]:
     verified = (job.status == "complete" and bool(job.output_key)
                 and isinstance(job.report_json, dict) and job.report_json.get("status") == "ready")
+    # A3: a held paper that kept its draft is reviewable too. Until a reviewer approves it
+    # the draft stays limited to people who may release it.
+    reviewable = job.status == "needs_manual_review" and bool(job.output_key)
     release_status = getattr(job, "release_status", None)
     return {"release_status": release_status,
             "released_at": job.released_at.isoformat() if getattr(job, "released_at", None) else None,
             "release_note": getattr(job, "release_note", None),
-            "can_release": bool(principal and verified and release_status in {"pending", "rejected"}
+            "can_release": bool(principal and (verified or reviewable)
+                                and release_status in {"pending", "rejected"}
                                 and can_release_job(principal, job)),
             "can_delete": bool(principal and can_delete_job(principal, job)),
             "job_id": str(job.id), "batch_id": str(job.batch_id) if job.batch_id else None,
@@ -468,8 +473,7 @@ def download_job_output(job_id: uuid.UUID, request: Request,
             raise AppError(409, "RELEASE_PENDING", "This paper is waiting for release approval")
         if not can_download_job(principal, job):
             raise AppError(404, "NOT_FOUND", "Job not found")
-        report = job.report_json if isinstance(job.report_json, dict) else {}
-        if job.status != "complete" or report.get("status") != "ready" or not job.output_key:
+        if not downloadable_output(principal, job):
             raise AppError(409, "OUTPUT_NOT_READY", "A verified ready output is not available")
         try:
             data = configured_storage(settings).get(principal.tenant_id, job.output_key)
@@ -522,6 +526,9 @@ class ReleaseDecision(BaseModel):
     decision: Literal["approve", "reject"]
     # Short administrative note (e.g. "send to printing"); never paste exam text here.
     note: str | None = Field(default=None, max_length=300)
+    # Brief section 8: a paper that was HELD may only be released once the reviewer
+    # confirms they compared the original and the output in Microsoft Word.
+    compared_in_word: bool = False
 
 
 @router.post("/jobs/{job_id}/release")
@@ -534,12 +541,18 @@ def release_job(job_id: uuid.UUID, body: ReleaseDecision, request: Request,
     with tenant_session(request.app.state.engine, principal.tenant_id) as db:
         job = _load_visible_job(db, principal, job_id)
         job = db.scalar(select(Job).where(Job.id == job.id).with_for_update())
-        if job.release_status not in {"pending", "rejected"} or job.status != "complete":
+        held = job.status == "needs_manual_review"
+        if job.release_status not in {"pending", "rejected"} \
+                or job.status not in {"complete", "needs_manual_review"}:
             raise AppError(409, "NOT_AWAITING_RELEASE", "This paper is not waiting for a release decision")
         if not can_release_job(principal, job):
             if job.created_by == principal.user_id:
                 raise AppError(403, "SELF_RELEASE_FORBIDDEN", "Another person must release your own paper")
             raise AppError(403, "FORBIDDEN", "Your role cannot release this paper")
+        if held and body.decision == "approve" and not body.compared_in_word:
+            raise AppError(422, "WORD_COMPARISON_REQUIRED",
+                           "Confirm that you compared the original and the formatted output "
+                           "in Microsoft Word before releasing a paper that was held")
         if body.decision == "reject" and job.release_status == "rejected":
             raise AppError(409, "ALREADY_REJECTED", "This paper was already rejected")
         job.release_status = "approved" if body.decision == "approve" else "rejected"

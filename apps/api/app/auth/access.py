@@ -114,6 +114,26 @@ def can_download_job(principal: Principal, job: Any, batch: Any = None) -> bool:
     return False
 
 
+def downloadable_output(principal: Principal, job: Any, batch: Any = None) -> bool:
+    """Is there output this person may actually be handed?
+
+    A verified ready paper follows the ordinary path. A paper that was HELD keeps its
+    formatted draft (finding A3) instead of it being thrown away: ordinary staff get it
+    only once a reviewer has approved the release, and the reviewer who has to decide may
+    open it meanwhile to compare it with the original in Word. The paper's status stays
+    ``needs_manual_review`` throughout -- a held paper is never silently turned into a
+    ready one. A failed verification produces no output at all, so it can never match.
+    """
+    report = getattr(job, "report_json", None)
+    report = report if isinstance(report, dict) else {}
+    if job.status == "complete" and report.get("status") == "ready" and job.output_key:
+        return True
+    if job.status == "needs_manual_review" and job.output_key:
+        return (getattr(job, "release_status", None) == "approved"
+                or can_release_job(principal, job, batch))
+    return False
+
+
 def can_delete_job(principal: Principal, job: Any) -> bool:
     """Owners/admins, centre managers for their centre, or the uploader."""
     if is_org_admin(principal) or job.created_by == principal.user_id:

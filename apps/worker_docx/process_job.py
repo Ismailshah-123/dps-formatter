@@ -108,10 +108,23 @@ def process_job(engine: Engine, settings: Settings, tenant_id: uuid.UUID,
                                metadata={"reason_code": "VERIFICATION_REQUIRES_REVIEW"})
                 job.report_json = report
                 job.engine_version = result.report.engine_version
+                # A3: keep the formatted draft instead of throwing it away, so a reviewer
+                # can open it beside the original. It does NOT become generally
+                # downloadable: release_status "pending" limits it to people who may
+                # release (release_blocks_download), and ordinary staff only get it once a
+                # reviewer approves. A failed verification still yields no output at all,
+                # so the fail-closed guarantee is unchanged.
+                if result.output is not None:
+                    job.output_key = storage.put_at_key(tenant_id, reserved_output_key,
+                                                        result.output)
+                    job.output_sha256 = hashlib.sha256(result.output).hexdigest()
+                    job.release_status = "pending"
                 job.processing_lease_owner = None
                 job.processing_lease_expires_at = None
                 job.processing_output_key = None
                 notify(db, job, "job.needs_review")
+                if result.output is not None:
+                    notify(db, job, "release.pending", release_reviewers(db, job))
                 needs_review = True
             else:
                 needs_review = False
