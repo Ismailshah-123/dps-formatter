@@ -144,6 +144,16 @@ def plan(doc: etree._Element, numbering: etree._Element | None = None,
                    and paras[j].getnext() is paras[j + 1] and paras[j] not in out):
                 out[paras[j]] = (True, False)
                 j += 1
+    # Owner rule (2026-12-22): a question must never sit alone at the foot of a page above
+    # its answer space. The loop above only glues paragraphs it recognises as a question or
+    # part start, and on real papers it missed some. Whatever the line looks like, if a
+    # block of answer lines follows it directly, the two travel together.
+    for i, p in enumerate(paras):
+        nxt = paras[i + 1] if i + 1 < len(paras) else None
+        if nxt is None or p.getnext() is not nxt or _blank(p):
+            continue
+        if is_answer_paragraph(nxt):
+            out[p] = (True, out.get(p, (False, False))[1])
     if mcq:
         _glue_option_groups(paras, out, numbering)
     return out

@@ -72,7 +72,8 @@ _DPS_SHARED_LAYOUT_V1: dict[str, Any] = {
             "remove_run_shading": True,
             "black_text": True,
             "line_rule_auto": True,
-            "complex_script": True
+            "complex_script": True,
+            "remove_page_breaks": True
         },
         "math": {
             "status": "confirmed",

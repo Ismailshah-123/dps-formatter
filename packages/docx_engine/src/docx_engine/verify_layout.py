@@ -431,6 +431,18 @@ def normalise_cleanup(root: etree._Element, diff: LayoutDiff) -> None:
         for sp in root.iter(w("spacing")):
             if sp.get(w("lineRule")) == "auto":
                 del sp.attrib[w("lineRule")]
+    if rule.remove_page_breaks:
+        # Removed from BOTH views: the output no longer has them, so taking them out of the
+        # source view is what lets I1-I4 still compare the text and structure exactly.
+        for ppr in list(root.iter(w("pPr"))):
+            gone = False
+            for el in ppr.findall(w("pageBreakBefore")):
+                ppr.remove(el)
+                gone = True
+            # A pPr that held nothing but the break is dropped, so that the source view
+            # and the output agree element for element under c14n.
+            if gone and len(ppr) == 0 and not ppr.attrib and ppr.getparent() is not None:
+                ppr.getparent().remove(ppr)
 
 
 # ------------------------------------------------------------------ L checks

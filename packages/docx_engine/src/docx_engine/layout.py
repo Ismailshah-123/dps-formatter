@@ -229,7 +229,32 @@ def _cleanup(parsed: dict[str, etree._Element], profile: Profile, rule: CleanupR
                     sp.set(w("lineRule"), "auto")
                     changes["cleanup.line_rule_auto"] += 1
                     dirty.add(part)
+        if rule.remove_page_breaks and part == "word/document.xml":
+            for n in _strip_page_breaks(root):
+                changes["cleanup.page_breaks_removed"] += n
+                dirty.add(part)
     return dirty
+
+
+def _strip_page_breaks(root: etree._Element):
+    """Remove ``w:pageBreakBefore`` from the body so the text flows on and fills the page.
+
+    Only this one. A ``w:br type="page"`` sits INSIDE a run, in the text stream: removing it
+    changes the extracted text and the structural inventory, so I2 and I3 rightly refuse it.
+    ``pageBreakBefore`` is a paragraph property, nothing to do with the text, so taking it
+    away is pure formatting -- which is the only thing this rule is allowed to touch.
+    """
+    removed = 0
+    for ppr in list(root.iter(w("pPr"))):
+        gone = False
+        for el in ppr.findall(w("pageBreakBefore")):
+            ppr.remove(el)
+            removed += 1
+            gone = True
+        if gone and len(ppr) == 0 and not ppr.attrib and ppr.getparent() is not None:
+            ppr.getparent().remove(ppr)   # it held nothing but the break
+    if removed:
+        yield removed
 
 
 def complex_target(t) -> bool:

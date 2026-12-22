@@ -147,6 +147,10 @@ class CleanupRule(_Gated):
     remove_run_shading: bool = True
     black_text: bool = True
     line_rule_auto: bool = True  # add lineRule="auto" where w:line has no lineRule
+    # Manual page breaks the teacher typed. Removing them lets the text flow and fill the
+    # page; a question is still never stranded at the foot of a page, because the keep rule
+    # glues a question line to what follows it. Markup only: no text is added or removed.
+    remove_page_breaks: bool = False
     # Also remove highlight / shading / colour on Urdu and other right-to-left runs. Their
     # font and size are never changed (Calibri has no Urdu letters; see formatter.py).
     complex_script: bool = False

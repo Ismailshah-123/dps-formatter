@@ -52,7 +52,8 @@
       "remove_run_shading": true,
       "black_text": true,
       "line_rule_auto": true,
-      "complex_script": true
+      "complex_script": true,
+      "remove_page_breaks": true
     },
     "math": {
       "status": "confirmed",
