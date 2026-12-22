@@ -146,13 +146,24 @@ def _safe_report(raw: object) -> dict[str, object] | None:
     if not isinstance(raw, dict):
         return None
     status = raw.get("status")
+    full = {"status", "label", "checks", "findings", "rules_applied",
+            "skipped_runs", "profile", "engine_version", "source_sha256",
+            "output_sha256", "block_count", "notes"}
+    if "layout_changes" in raw:  # engine >= layout stage
+        full = full | {"layout_changes"}
+    detailed = False
     if status in {"ready", "needs_manual_review"}:
-        allowed = {"status", "label", "checks", "findings", "rules_applied",
-                   "skipped_runs", "profile", "engine_version", "source_sha256",
-                   "output_sha256", "block_count", "notes"}
-        if "layout_changes" in raw:  # engine >= layout stage
-            allowed = allowed | {"layout_changes"}
-    elif status in {"failed", "queued_for_retry"}:
+        allowed, detailed = full, True
+    elif status == "failed":
+        # A4: two shapes carry this status. The worker writes {status, reason_code} when
+        # processing itself breaks down; the ENGINE writes a complete report when a paper
+        # fails verification. Refusing the second made the paper's own page answer 503, so
+        # staff were shown a server error instead of the reason the paper failed.
+        if set(raw) == {"status", "reason_code"}:
+            allowed = {"status", "reason_code"}
+        else:
+            allowed, detailed = full, True
+    elif status == "queued_for_retry":
         allowed = {"status", "reason_code"}
     elif status is None and raw.get("intake") == "accepted":
         allowed = {"intake", "scanner_status", "size_bytes", "package_parts"}
@@ -160,7 +171,7 @@ def _safe_report(raw: object) -> dict[str, object] | None:
         return None
     if set(raw) != allowed:
         return None
-    if status in {"ready", "needs_manual_review"}:
+    if detailed:
         checks_raw = raw.get("checks")
         if not isinstance(checks_raw, list):
             return None
